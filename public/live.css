@@ -44,11 +44,6 @@ button.agent-row{display:block;width:100%;min-height:44px;border:0;background:tr
 .project-page-heading{padding-bottom:var(--s6)}
 
 .item-links a{display:inline-flex;align-items:center;min-height:44px;font-size:var(--size-note);line-height:var(--line-note)}
-.dialog-body .why{white-space:pre-line}
-.dialog-body .why>.item-links{margin-top:var(--s4)}
-.dialog-proof a{display:block}
-.steps li>div{min-width:0;white-space:pre-line}
-.dialog-body .said{margin-top:var(--s4);font-style:italic}
 .closed-row .text-trigger{margin:var(--s2) 0}
 .closed-row .text-trigger h2{margin:0}
 .closed-row a{font-size:var(--size-note)}
@@ -88,14 +83,11 @@ code{font-family:var(--mono);font-size:.82em;overflow-wrap:anywhere}
 .unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 /* Two-digit counts need their own widths where the space is tight. */
 :root[data-duo-layout] .summary{grid-template-columns:repeat(4,auto)}
-.dialog-body{--size-overdue:20px;--line-overdue:24px}
-.dialog-body .due strong{display:inline}
 .page-heading h1:last-child{margin-bottom:0}
 
 /* Without a line and a caret between them, a note sits close under its title. */
 :root[data-compact=true] .work-item>.annotation{margin-top:0}
 @media(max-width:799px){.work-item>.annotation{margin-top:0}}
-.dialog-body>.annotation,:root[data-duo-layout] #item-form[data-orientation] .annotation{margin:var(--s4) 0 var(--s6);padding:0}
 #workspace-nav[data-position=bottom] .workspace-nav-item{padding:var(--s2) 0}
 
 /* The title opens the item. Its arrow never lands on a line of its own. */
@@ -106,9 +98,6 @@ code{font-family:var(--mono);font-size:.82em;overflow-wrap:anywhere}
 .section-nav a{display:block;line-height:var(--section-height)}
 
 /* Start now gets its own line where four buttons do not fit. */
-:root[data-compact=true] .dialog-actions .button[value=start]{flex:1 0 100%}
-@media(max-width:799px){.dialog-actions .button[value=start]{flex:1 0 100%}}
-.dialog-actions .button:is([value=approved],[value='sent back']){flex:1 1 auto}
 .pickup a{color:inherit}
 
 /* An action in a line of text. */
@@ -129,7 +118,6 @@ code{font-family:var(--mono);font-size:.82em;overflow-wrap:anywhere}
 /* Answers to tap: a ruled list, with the marks where a to-do has its box. */
 .choices{--mark:20px;--mark-gutter:36px;margin:var(--s4) 0 var(--s6)}
 .item-body .choices{--mark:var(--check-size);--mark-gutter:var(--check-gutter);margin:0 0 0 calc(-1*var(--check-gutter))}
-.dialog-body .choices~.field textarea{min-height:56px}
 .choice{display:grid;grid-template-columns:var(--mark) minmax(0,1fr) auto;column-gap:calc(var(--mark-gutter) - var(--mark));align-items:baseline;width:100%;min-height:44px;padding:var(--s2) 0;border:0;text-align:left;color:var(--ink);font-size:var(--size-body);line-height:var(--line-body);background:linear-gradient(var(--line),var(--line)) 100% 0/calc(100% - var(--mark-gutter)) 1px no-repeat}
 .item-body .choice:first-child{background:none}
 .choice svg{align-self:start;width:var(--mark);height:var(--mark);margin-top:calc((var(--line-body) - var(--mark))/2);fill:none;stroke:currentColor;stroke-width:2}
@@ -169,9 +157,7 @@ code{font-family:var(--mono);font-size:.82em;overflow-wrap:anywhere}
 /* How long nothing happened, and the way out. */
 .idle{display:flex;flex-wrap:wrap;align-items:center;column-gap:var(--s3);color:var(--muted)}
 .idle .text-link{min-height:44px}
-.dialog-body>.idle{margin-top:var(--s3);font-size:var(--size-note)}
 .agent-row .meta{display:block}
-.merge-note{margin-top:var(--s3)}
 .unserved .meta{color:var(--accent-text)}
 
 /* Pull to refresh: src/pull.js. The space behind the list, clipped so the caret stays under the menu. */
@@ -201,8 +187,6 @@ code{font-family:var(--mono);font-size:.82em;overflow-wrap:anywhere}
 @keyframes caret-wait{50%{opacity:.35}}
 
 /* Items put away until a day: the links in an open item, and the list under the others. */
-.dialog-body>.put-away .text-link{min-width:44px;text-align:center}
-.put-away [data-discard]{margin-left:auto}
 .deferred{margin:var(--s8) 0;max-width:var(--text-width)}
 .deferred summary{display:flex;align-items:center;gap:var(--s3);min-height:48px;cursor:pointer;list-style:none;color:var(--muted);font-size:var(--size-note);line-height:var(--line-note)}
 .deferred summary::-webkit-details-marker{display:none}

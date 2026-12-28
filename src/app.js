@@ -3,6 +3,8 @@ import { icon } from './icons.js'
 import { pullToRefresh } from './pull.js'
 import { jump, refreshSections } from './sections.js'
 import { viewport } from './viewport.js'
+import { itemDetail as renderItemDetail, projectHead, inkIndex } from './detail.js'
+import { installDetailUI } from './detail-ui.js'
 
 /* global SUPABASE_URL, SUPABASE_KEY -- filled in by build.js */
 const db = createClient(SUPABASE_URL, SUPABASE_KEY)
@@ -24,12 +26,6 @@ let projects = [], items = [], runners = [], starts = [], pauses = [], newToken 
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
 const command = text => `<span class="code"><code>${esc(text)}</code><button type="button" data-copy title="Copy" aria-label="Copy: ${esc(text.slice(0, 80))}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 5.5v-4h9v9h-4M1.5 5.5h9v9h-9z"/></svg></button></span>`
-// ``` fences and `backticks`. Backticks around several words are a command, so they get a copy button too.
-const prose = text => String(text ?? '').split(/(```[^]*?```|`[^`\n]+`)/).map((part, n) => {
-  if (n % 2 === 0) return esc(part)
-  if (!part.startsWith('```')) return /\s/.test(part.trim()) ? command(part.slice(1, -1).trim()) : `<code>${esc(part.slice(1, -1))}</code>`
-  return command(part.slice(3, -3).replace(/^\w*\n/, '').trim())
-}).join('')
 const today = () => new Date().toLocaleDateString('sv')
 const day = d => new Date(d.length === 10 ? d + 'T12:00' : d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 // The notice is a popover: that is the only way to show it above an open sheet.
@@ -139,7 +135,7 @@ const isCompact = () => isDuo() || isPhone()
 const twoPages = () => isSpread() && ['home', 'projects', 'project'].includes(route().name)
 
 function summary(list, r) {
-  return `<nav class="summary" aria-label="Show only">${tiles(picked(list), r.base, r.view)}</nav>${categories(list, r.view)}`
+  return `<nav class="summary${r.p ? ' detail-project-figures' : ''}"${r.p ? ` data-ink="${inkIndex(active().indexOf(r.p))}"` : ''} aria-label="Show only">${tiles(picked(list), r.base, r.view)}</nav>${categories(list, r.view)}`
 }
 function categories(list, view) {
   const shown = view ? viewOf[view](list) : route().name === 'project' ? list.filter(i => i.state !== 'done') : Object.values(viewOf).flatMap(of => of(list))
@@ -189,11 +185,6 @@ function annotation(i, compact) {
 const isLocal = url => /^(localhost|.*\.(localhost|local)|0\.0\.0\.0|127\..*|10\..*|192\.168\..*|172\.(1[6-9]|2\d|3[01])\..*|\[.*\]|[^.]+)$/.test(new URL(url).hostname)
 const linksOf = i => i.links.filter(l => /^https?:\/\//.test(l?.url) && URL.canParse(l.url))
 const approveText = i => i.merge_url ? 'Approve and merge' : 'Approve'
-// Says what the button will do before it is pressed.
-function mergeNote(i) {
-  const [, repo, number] = i.merge_url.match(/github\.com\/(.+)\/pull\/(\d+)$/)
-  return `<p class="meta merge-note">Approving merges <a href="${esc(i.merge_url)}" target="_blank" rel="noopener">pull request ${number} in ${esc(repo)}</a>${computersFor(i.project_id).length ? '. Your computer does it after a minute, then puts it live if it is set up to.' : ', but no computer has this project yet, so it would fail.'}</p>`
-}
 const nothingToSee = i => i.type === 'approve' && !shots[i.shot_path] && !linksOf(i).some(l => !isLocal(l.url))
 
 // Only a to-do has a mark. Approvals and decisions have buttons that say what they do.
@@ -268,17 +259,13 @@ function home(r) {
     ${summary(list, r)}${pauseNote()}${trouble(active())}<div class="sheet-rule">${lists(picked(list), r.view)}${r.view ? '' : deferredList(items.filter(i => active().some(p => p.id === i.project_id)))}</div>${r.view || isDuo() ? '' : projectsSection()}`
 }
 
-function repositories(p) {
-  const links = [...p.repos.map(u => [u, u.split('/').pop()]), ...p.source_url ? [[p.source_url, 'Source of the status']] : []]
-  return links.length ? `<section class="after"><h2>Links</h2><div class="item-links">${links.map(([u, name]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(name)}</a>`).join('')}</div></section>` : ''
-}
 const pauseHere = p => paused('all') ? '' : pauseButton('project', p.id, 'Pause agents here')
-const projectFoot = p => `${repositories(p)}<section class="after"><button class="button secondary" data-archive="${esc(p.id)}">Remove ${esc(p.name)} from the board</button></section>`
+const projectFoot = p => `<section class="after"><button class="button secondary" data-archive="${esc(p.id)}">Remove ${esc(p.name)} from the board</button></section>`
 
 function project(r) {
   const { p, view } = r, list = ofProject(p)
   return `<div class="page-top"><a class="meta" href="#projects">Back to all projects</a><div class="margin-content"><button class="button secondary" data-form="item" data-project="${esc(p.id)}">${icon('add')}Add an item</button></div></div>
-    <header class="page-heading project-page-heading"><p class="meta">Project ${number(p)} / Updated ${day(p.updated_at)}</p><h1>${esc(p.name)}</h1>${view ? '' : `<p class="project-summary">${esc(standing(p))}</p>`}</header>
+    ${detailProjectHead(p)}
     ${summary(list, r)}${pauseNote(p)}${trouble([p])}<div class="sheet-rule">${lists(picked(list), view, true)}${view ? '' : deferredList(items.filter(i => i.project_id === p.id), true)}</div>
     ${view ? '' : `<section class="project-agent-section"><div class="agent-line"><p class="agent-intro">Work carried by agents</p>${pauseHere(p)}</div><div class="work-sections">
       <section><h2>In flight</h2>${agentRows(inState(picked(list), 'flight'), 'Nothing in flight.')}</section><section><h2>Queued</h2>${agentRows(inState(picked(list), 'queued'), 'No queued work.')}</section><section><h2>Parked</h2>${agentRows(inState(picked(list), 'parked'), 'Nothing parked.')}</section></div></section>${projectFoot(p)}`}`
@@ -288,7 +275,7 @@ const duoProjects = chosen => `<section id="projects" data-work-section="project
   ${active().map(p => `<article class="duo-project-row"${isSpread() && p === chosen ? ' aria-current="page"' : ''}><h2><a href="#project/${esc(p.id)}">${esc(p.name)}</a></h2><p>${esc(standing(p))}</p>${figures(p)}</article>`).join('')}</section>`
 function duoProject(r) {
   const { p, view } = r, list = ofProject(p)
-  return `<div class="duo-project-detail"><a class="duo-back meta" href="#projects">All projects</a><header class="duo-page-heading"><h1>${esc(p.name)}</h1>${view ? '' : `<p>${esc(standing(p))}</p>`}</header>
+  return `<div class="duo-project-detail"><a class="duo-back meta" href="#projects">All projects</a>${detailProjectHead(p)}
     ${summary(list, r)}${pauseNote(p)}${trouble([p])}${lists(picked(list), view, true)}${view ? '' : deferredList(items.filter(i => i.project_id === p.id), true)}
     ${view ? '' : `<section class="duo-agent-work"><div class="agent-line"><h2>Work carried by agents</h2>${pauseHere(p)}</div>${agentGroup(picked(list), 'flight', 'Nothing in flight.', 'inFlight')}${agentGroup(picked(list), 'queued', 'No queued work.', 'queued')}${agentGroup(picked(list), 'parked', 'Nothing parked.', 'parked')}</section>${projectFoot(p)}`}</div>`
 }
@@ -438,37 +425,23 @@ async function consent(id) {
 }
 const authorizationId = () => location.pathname === '/oauth/consent' && new URLSearchParams(location.search).get('authorization_id')
 
-// One item in full: a sheet, or the right page of the open Duo.
-function itemDetail(i) {
-  const done = i.state === 'done', shot = shots[i.shot_path]
-  const links = linksOf(i)
-  const label = { approve: 'Comment, needed to send it back', decide: i.options.length ? 'Or write your own' : 'Your decision', do: startable(i) ? 'Note, or what an agent should do' : 'Note, optional' }[i.type]
-  const button = ([v, l, first]) => `<button class="button${first ? '' : ' secondary'}" value="${v}">${v === 'approved' ? icon('done') : v === 'sent back' ? icon('sendback') : ''}${l}</button>`
-  const buttons = done ? (lastStart(i)?.note ? [] : [['reopen', 'Undo']])
-    : i.type === 'approve' ? [['approved', approveText(i), true], ['sent back', 'Send back']]
-    : i.type === 'decide' ? [['decided', 'Save decision', true]]
-    : i.type === 'do' ? [['done', 'Mark done', true], ...startable(i) ? [['hand', 'Hand to an agent']] : []]
-    : i.comment ? [...taken(i) ? [] : [['back', 'Take it back']], ['done', 'Done']]
-    : i.state === 'queued' && startable(i) && !starting(i) && !held(i.project_id) ? [['start', 'Start now', true], ['flight', STATE.flight], ['parked', STATE.parked], ['done', 'Done']]
-    : [...Object.entries(STATE).filter(([s]) => s !== i.state), ['done', 'Done', true]]
-  const more = `${i.steps.length ? `<ol class="steps">${i.steps.map(s => `<li><div>${prose(s)}</div></li>`).join('')}</ol>` : ''}
-    ${links.length ? `<div class="item-links">${links.map(l => isLocal(l.url) ? `<span class="meta">${esc(l.label || l.url)}: only opens on the computer that logged it</span>` : `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label || l.url)}</a>`).join('')}</div>` : ''}`
-  const figure = i.type !== 'approve' ? '' : `<figure class="dialog-proof">${shot ? `<a href="${esc(shot)}" target="_blank" rel="noopener"><img src="${esc(shot)}" alt="Screenshot for: ${esc(i.title)}"></a>` : `<figcaption>${done ? '' : nothingToSee(i) ? 'The agent has not added anything to look at. Send it back to ask for a screenshot.' : 'No screenshot attached.'}</figcaption>`}</figure>`
-  return `<form id="item-form" data-item="${i.id}" data-at="${esc(i.updated_at)}" data-orientation="landscape">
-    <header class="dialog-head"><div class="item-meta">${icon(done ? 'done' : i.type === 'feature' ? { flight: 'inFlight' }[i.state] ?? i.state : i.type)}<span>${done ? OUTCOME[i.outcome] : STATE[i.state] ?? KIND[i.type]}</span><span class="slash">/</span><span>${esc(projectName(i.project_id))}</span></div><button type="button" class="close-button" data-close aria-label="Close">${icon('close')}</button></header>
-    <div class="dialog-body"><h2 id="dialog-title" tabindex="-1">${esc(i.title)}</h2><div class="why">${i.detail ? prose(i.detail) : ''}${i.type === 'approve' ? more : ''}${i.merge_url && !done ? mergeNote(i) : ''}</div>${done ? '' : annotation(i)}${figure}${i.type === 'approve' ? '' : more}
-      ${i.comment ? `<p class="said">You: ${esc(i.comment)}</p>` : ''}${done || i.type === 'feature' ? pickup(i) : ''}${i.state === 'queued' && startable(i) && !starting(i) && held(i.project_id) ? '<p class="meta pickup">Agents are paused, so this cannot start now.</p>' : ''}${i.state === 'queued' && !startable(i) ? '<p class="meta pickup">To start this from here, add an agent for this project in <a href="#settings">Settings</a>.</p>' : ''}
-      ${i.options.length && !done ? choices(i, 'value="decided"', true) : ''}
-      ${label && !done ? `<label class="field"><span>${label}</span><textarea name="comment" maxlength="4000" aria-describedby="item-error">${esc(drafts[i.id])}</textarea></label>` : ''}
-      <p id="item-error" class="error inline-error" role="alert" hidden></p>
-      ${done || i.type === 'feature' ? `<p class="meta logged">${done ? 'Closed ' + day(i.resolved_at) + '. ' : ''}Logged by ${esc(author(i))}</p>` : ''}${done ? '' : `<label class="pick"><span>Category</span><select data-category="${i.id}"><option value="">None</option>${Object.entries(CATEGORY).map(([v, l]) => `<option value="${v}"${v === i.category ? ' selected' : ''}>${l}</option>`).join('')}</select></label><p class="idle put-away">${deferLinks(i)}${idleDays(i) ? '' : dropLink(i)}</p>`}</div>
-    ${buttons.length ? `<footer class="dialog-actions"${i.options.length && !done && !drafts[i.id]?.trim() ? ' hidden' : ''}>${buttons.map(button).join('')}</footer>` : ''}</form>`
+// The app supplies data and capabilities; the offline gallery uses this same renderer.
+function detailProjectHead(p) {
+  const list = ofProject(p)
+  return projectHead(p, { projectIndex: active().indexOf(p), updatedLabel: day(p.updated_at), held: held(p.id),
+    counts: Object.fromEntries(Object.keys(STATE).map(state => [state, inState(list, state).length])) })
 }
-// A tall screenshot sits beside the answer, a wide one above it.
-document.addEventListener('load', e => {
-  const form = e.target.closest?.('.dialog-proof') && e.target.closest('form')
-  if (form && e.target.naturalHeight > e.target.naturalWidth) form.dataset.orientation = 'portrait'
-}, true)
+function itemDetail(i) {
+  const run = lastStart(i)
+  return renderItemDetail(i, {
+    project: projects.find(p => p.id === i.project_id), projectIndex: active().findIndex(p => p.id === i.project_id),
+    categories: CATEGORY, shot: shots[i.shot_path], draft: drafts[i.id], today: today(), author: author(i), idleDays: idleDays(i),
+    dueLabel: i.due && day(i.due), deferred: deferred(i), deferredLabel: i.deferred_until && day(i.deferred_until),
+    resolvedLabel: i.resolved_at && day(i.resolved_at), deferHTML: deferLinks(i),
+    hasComputer: computersFor(i.project_id).length > 0, startable: startable(i), starting: starting(i), taken: taken(i), held: held(i.project_id),
+    run: run && { ...run, text: startText(run) },
+  })
+}
 
 function mountDetail(kept) {
   const i = items.find(x => x.id === activeId)
@@ -479,6 +452,7 @@ function mountDetail(kept) {
 }
 
 const reduced = () => theme.still || matchMedia('(prefers-reduced-motion: reduce)').matches
+installDetailUI(document, { still: reduced })
 let closing
 function show(dialog) {
   clearTimeout(closing)
@@ -495,7 +469,7 @@ function dismiss(dialog, now) {
     if (dialog === itemDialog) dialog.innerHTML = ''
     ;(trigger?.isConnected ? trigger : main).focus({ preventScroll: true })
   }
-  if (now) return finish()
+  if (now || dialog === itemDialog && reduced()) return finish()
   dialog.classList.add('leaving')
   closing = setTimeout(finish, reduced() ? 160 : 180)
 }
@@ -510,6 +484,7 @@ function openItem(id) {
   if (twoPages() && i.state !== 'done' && !deferred(i)) return draw().then(() => panel.querySelector('#dialog-title')?.focus({ preventScroll: true }))
   itemDialog.innerHTML = itemDetail(i)
   show(itemDialog)
+  itemDialog.querySelector('#dialog-title')?.focus({ preventScroll: true })
 }
 function openForm(kind, projectId) {
   trigger = document.activeElement
@@ -706,7 +681,7 @@ document.addEventListener('submit', async e => {
 })
 document.addEventListener('input', e => {
   const form = e.target.closest('#item-form')
-  if (!form) return
+  if (!form || !e.target.matches('textarea[name=comment]')) return
   drafts[form.dataset.item] = e.target.value
   if (form.querySelector('.choices')) form.querySelector('.dialog-actions').hidden = !e.target.value.trim()
   $('#item-error').hidden = true

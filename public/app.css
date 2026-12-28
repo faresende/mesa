@@ -134,17 +134,6 @@ dialog::backdrop{background:var(--shade)}
 dialog[open]{animation:arrive var(--base) var(--ease)}dialog.leaving{animation:depart var(--quick) var(--ease) forwards}
 .dialog-head{display:flex;align-items:center;justify-content:space-between;gap:var(--s4);padding:var(--s4) var(--s8);box-shadow:inset 0 -1px var(--line);position:sticky;top:0;background:var(--bg);z-index:2}
 .dialog-body{container-type:inline-size;padding:var(--s8)}
-.dialog-body h2{font-size:var(--size-lead);line-height:var(--line-lead);font-weight:550;letter-spacing:-.025em;max-width:24ch;margin-bottom:var(--s4)}
-.dialog-body .why{color:var(--body);margin-bottom:var(--s8);max-width:58ch}
-.dialog-body>.annotation{--caret-shift:0%;--note-rule-length:100cqw;margin:var(--s8) 0 var(--s6);font-size:var(--size-note);line-height:var(--line-note)}
-.dialog-proof{margin:var(--s6) 0}
-.dialog-proof img{max-width:100%;height:auto;width:100%;display:block}
-.dialog-proof:has(img[src$="checkout.svg"]),.dialog-proof:has(img[src$="confirmation.svg"]){max-width:392px}
-.dialog-proof figcaption{font-size:var(--size-label);line-height:var(--line-label);margin-top:var(--s2);color:var(--body)}
-.steps{padding:0;list-style:none;counter-reset:steps;margin:var(--s6) 0}
-.steps li{counter-increment:steps;display:grid;grid-template-columns:64px minmax(0,1fr);gap:var(--s4);align-items:baseline;padding:var(--s4) 0;box-shadow:inset 0 1px var(--line)}
-.steps li:before{content:counter(steps,decimal-leading-zero);font-size:var(--size-note);line-height:var(--line-note);font-weight:600;color:var(--accent-text)}
-.dialog-body .logged{box-shadow:inset 0 1px var(--line);padding-top:var(--s4);margin-top:var(--s6)}
 .dialog-body .field{margin-top:var(--s6)}
 .item-links{display:flex;flex-wrap:wrap;gap:var(--s2) var(--s6)}
 .item-links button{min-height:44px;min-width:44px;background:transparent;border:0;box-shadow:inset 0 -1px var(--ink);padding:var(--s2) 0;color:var(--ink);font-size:var(--size-note);line-height:var(--line-note)}
@@ -229,19 +218,6 @@ dialog.passive-modal{position:fixed;inset:0;margin:auto;z-index:101}
 }
 @media(prefers-reduced-motion:reduce){dialog[open]{animation:fade-in 160ms ease-out}dialog.leaving{animation:fade-out 160ms ease-out forwards}}
 [data-reduce-motion=true] dialog[open]{animation:fade-in 160ms ease-out}[data-reduce-motion=true] dialog.leaving{animation:fade-out 160ms ease-out forwards}
-/* REVIEW-5: the portrait sheet keeps its evidence and response side by side. */
-@media(min-width:800px){
- #item-dialog:has([data-orientation=portrait]){overflow:hidden}
- #item-form[data-orientation=portrait]{height:calc(100dvh - 48px);max-height:800px;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
- #item-form[data-orientation=portrait] .dialog-body{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto auto auto minmax(112px,1fr) auto;gap:var(--s4) var(--s8);min-height:0;overflow:auto}
- #item-form[data-orientation=portrait] .dialog-body h2{grid-column:1/-1;grid-row:1;margin:0}
- #item-form[data-orientation=portrait] .why{grid-column:1/-1;grid-row:2;margin:0}
- #item-form[data-orientation=portrait] .annotation{grid-column:2;grid-row:3;align-self:start;margin:var(--s4) 0 0;--note-rule-length:calc(50cqw - 16px)}
- #item-form[data-orientation=portrait] .dialog-proof{grid-column:1;grid-row:3/6;overflow:auto;min-height:0;max-width:none;margin:0;align-self:stretch}
- #item-form[data-orientation=portrait] .field{grid-column:2;grid-row:4;margin:0;align-self:start}
- #item-form[data-orientation=portrait] .inline-error{grid-column:2;grid-row:5;margin:0}
-}
-
 /* Compact owner rows: one check edge and one shared text edge. Detail notes
    retain their separate 24px inset because they have no check column. */
 :root[data-compact=true] .work-item{grid-template-columns:minmax(0,1fr);padding-block:16px}
