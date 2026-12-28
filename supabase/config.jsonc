@@ -22,6 +22,8 @@
   },
   "functions": {
     // The function checks tokens itself; discovery must answer before sign-in.
-    "mcp": { "verify_jwt": false }
+    "mcp": { "verify_jwt": false },
+    // Called by the database, with a message id that works once.
+    "push": { "verify_jwt": false }
   }
 }

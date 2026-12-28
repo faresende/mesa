@@ -10,7 +10,7 @@ npm ci --silent
 npm run build
 # The page reads what the database change adds, so the database goes first.
 npx supabase db push --remote="$SUPABASE_PROJECT_REF" --yes
-npx supabase functions deploy mcp --no-verify-jwt --remote="$SUPABASE_PROJECT_REF" --yes
+npx supabase functions deploy mcp push --no-verify-jwt --remote="$SUPABASE_PROJECT_REF" --yes
 npx wrangler deploy -c "$config"
 # The program notices that its file changed, and starts again.
 git -C "$MESA_CHECKOUT" pull --quiet --ff-only

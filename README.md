@@ -21,9 +21,10 @@ An item nobody has touched for two weeks says how long it has been idle, so you 
 
 ## How it works
 
-- **You** use a web page. It works on a phone, can be added to the home screen, and has light and dark modes.
+- **You** use a web page. It works on a phone, can be added to the home screen, refreshes when you pull down, and has light and dark modes.
 - **Your agents** connect over [MCP](https://modelcontextprotocol.io). Claude, Claude Code, Codex and ChatGPT can connect, and so can any client that supports MCP over HTTP with OAuth.
 - **Only you answer.** The database itself refuses an approval, a decision or a comment that comes from an agent's connection. Agents cannot delete anything: items close and projects archive.
+- **It can notify you.** Turn it on in Settings, once per device. Mesa then tells you when an agent needs an approval, a decision or something that holds work up, and when a merge you approved is done or failed. On an iPhone or iPad this works from the home screen icon, with iOS 16.4 or later.
 - **You can stop and undo.** Pause every agent, one agent or one project. The Activity page sums up what agents changed, and each change has an Undo.
 - **Work can resume by itself.** This is optional. When you answer something that held work up, Mesa starts an agent on your computer, or in the cloud when that is asleep. Agents open pull requests and are told never to merge or deploy.
 - **An approval can merge.** An agent can attach a pull request to what it asks you to approve. Your own computer then merges the commit you looked at, and can put it live. [How that works](docs/resume.md).
@@ -63,6 +64,7 @@ To sign in locally, add a user in Supabase Studio at http://127.0.0.1:54323.
 | [docs/](docs) | Setup, the standing rule, and resuming work |
 | `supabase/migrations/` | Tables, and the rules on who may change what |
 | `supabase/functions/mcp/` | The MCP server and its six tools |
+| `supabase/functions/push/` | Sends notifications to the owner's devices |
 | `src/`, `public/` | The web page |
 | `computer/` | The program that lets your computer pick work up, and the instructions agents get |
 | `test/` | End-to-end tests against the local stack |
