@@ -307,7 +307,8 @@ test('the owner is notified when something needs them', async t => {
   const quiet = async n => { tell(); await new Promise(r => setTimeout(r, 700)); assert.equal(got.length, n) }
   const agent = createClient(env.API_URL, env.PUBLISHABLE_KEY, { accessToken: async () => agentToken })
   const nobody = createClient(env.API_URL, env.PUBLISHABLE_KEY, { auth: { persistSession: false } })
-  const pair = { public_key: vapid.getPublicKey('base64url'), private_key: vapid.getPrivateKey('base64url') }
+  // Node leaves out leading zeros, and browsers do not.
+  const pair = { public_key: vapid.getPublicKey('base64url'), private_key: Buffer.from(vapid.getPrivateKey('hex').padStart(64, '0'), 'hex').toString('base64url') }
   const device = { endpoint: 'https://push.example.com/' + randomUUID(), p256dh: keys.getPublicKey('base64url'), auth: auth.toString('base64url') }
 
   // Only the owner sets this up, and the first key stays.
