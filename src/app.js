@@ -43,7 +43,7 @@ function say(text, undo) {
 const active = () => projects.filter(p => !p.archived)
 const projectName = id => projects.find(p => p.id === id)?.name ?? id
 const late = i => i.due && i.due <= today()
-const RANK = { do: 0, approve: 1, decide: 2 }
+const RANK = { approve: 0, do: 1, decide: 2 }
 const byUrgency = (a, b) => (late(b) ? 1 : 0) - (late(a) ? 1 : 0) || RANK[a.type] - RANK[b.type] || (b.blocks ? 1 : 0) - (a.blocks ? 1 : 0)
   || (a.due ?? '9').localeCompare(b.due ?? '9') || a.id - b.id
 
@@ -101,12 +101,13 @@ function startText(s) {
 }
 
 const viewOf = {
-  do: list => list.filter(i => i.state === 'open' && i.type === 'do').sort(byUrgency),
+  // This order is the order on the page.
   approve: list => list.filter(i => i.state === 'open' && i.type === 'approve').sort(byUrgency),
+  do: list => list.filter(i => i.state === 'open' && i.type === 'do').sort(byUrgency),
   decide: list => list.filter(i => i.state === 'open' && i.type === 'decide').sort(byUrgency),
   queued: list => inState(list, 'queued'),
 }
-const LABEL = { do: 'To do', approve: 'To approve', decide: 'Decisions', queued: 'Queued' }
+const LABEL = { approve: 'To approve', do: 'To do', decide: 'Decisions', queued: 'Queued' }
 const inState = (list, state) => list.filter(i => i.state === state)
 const waiting = list => list.filter(i => i.state === 'open').sort(byUrgency)
 const onBoard = () => items.filter(i => active().some(p => p.id === i.project_id))
@@ -209,7 +210,7 @@ const trouble = list => starts.filter(s => s.state === 'failed' && list.some(p =
   <p>Work on ${esc(projectName(s.project_id))} did not get done. ${esc(s.error)}</p><button class="button secondary" data-retry="${s.id}">Try again</button></div>`).join('')
 
 function ownerSections(list, view, inProject) {
-  const ids = { do: 'to-do', approve: 'to-approve', decide: 'decisions' }
+  const ids = { approve: 'to-approve', do: 'to-do', decide: 'decisions' }
   const empty = { do: 'Nothing to do right now.', approve: 'Nothing to approve right now.', decide: 'No open decisions.' }
   const kinds = view ? [view] : Object.keys(ids).filter(k => viewOf[k](list).length)
   return kinds.map(kind => {
@@ -534,8 +535,8 @@ async function draw(kept) {
   else if (r.name === 'closed') main.innerHTML = closedView()
   else if (r.name === 'home') {
     if (isSpread()) {
-      const here = r.view === 'queued' ? viewOf.queued(onBoard()) : r.view ? viewOf[r.view](onBoard()) : [...viewOf.do(onBoard()), ...viewOf.approve(onBoard()), ...viewOf.decide(onBoard())]
-      if (!here.some(i => i.id === activeId)) activeId = (r.view ? here : waiting(onBoard()))[0]?.id ?? null
+      const here = r.view === 'queued' ? viewOf.queued(onBoard()) : r.view ? viewOf[r.view](onBoard()) : [...viewOf.approve(onBoard()), ...viewOf.do(onBoard()), ...viewOf.decide(onBoard())]
+      if (!here.some(i => i.id === activeId)) activeId = here[0]?.id ?? null
       detail = true
     }
     main.innerHTML = home(r)
