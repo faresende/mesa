@@ -14,13 +14,15 @@ const HOME = process.env.MESA_HOME ?? join(homedir(), '.config/mesa')
 const TOKEN = join(HOME, 'token'), RUNS = join(HOME, 'runs')
 const LABEL = 'mesa.computer', PLIST = join(homedir(), `Library/LaunchAgents/${LABEL}.plist`)
 const KEEP_DAYS = 14
+const DEPLOYS = ['*wrangler* deploy*', '*supabase* db push*', '*supabase* functions deploy*']
+// The prompt goes last. Plugins and rules meant for your own sessions stay out, and the refusals hold whatever the agent decides.
+// Only work you handed over with a note may deploy, because your note can ask for that.
+const agent = handed => ['claude', '--permission-mode', 'auto', '--permission-prompts', 'none', '--setting-sources', 'project,local', '--settings', JSON.stringify({
+  permissions: { deny: ['gh pr merge *', 'gh api *merge*', 'gh release *', 'git push *main*', 'git push *master*', 'git push *--force*', 'git push *-f *', 'git *--no-verify*', 'git *hooksPath*', '*npm publish*', ...handed ? [] : DEPLOYS].map(c => `Bash(${c})`) },
+}), '-p']
 const config = {
   // Asked before taking work, so a signed-out agent leaves the work to the cloud.
   check: ['claude', 'auth', 'status'],
-  // The prompt goes last. Plugins and rules meant for your own sessions stay out, and the refusals hold whatever the agent decides.
-  command: ['claude', '--permission-mode', 'auto', '--permission-prompts', 'none', '--setting-sources', 'project,local', '--settings', JSON.stringify({
-    permissions: { deny: ['gh pr merge *', 'gh api *merge*', 'gh release *', 'git push *main*', 'git push *master*', 'git push *--force*', 'git push *-f *', 'git *--no-verify*', 'git *hooksPath*', '*wrangler* deploy*', '*supabase* db push*', '*supabase* functions deploy*', '*npm publish*'].map(c => `Bash(${c})`) },
-  }), '-p'],
   // What puts a repository live after an approved merge: a shell command per address, run in a fresh clone.
   deploy: {}, mergeMethod: 'squash',
   every: 15, atOnce: 2, hours: 3,
@@ -76,8 +78,8 @@ async function report(start, error, token) {
 const tell = (start, note, token) => ask('note_start', { start, note: note.trim() }, token).catch(e => log(e.message))
 
 // Each run gets its own fresh clone, so it never touches a folder you work in.
-async function run({ start, project, items, merges = [], held_up = true, stop }, token) {
-  let error = null, note = ''
+async function run({ start, project, items, merges = [], held_up = true, note: before, orders = [], stop }, token) {
+  let error = null, note = before ? `${before} ` : ''
   try {
     const dir = join(RUNS, `${project}-${start}`)
     mkdirSync(dir, { recursive: true })
@@ -114,9 +116,10 @@ async function run({ start, project, items, merges = [], held_up = true, stop },
       git('switch', '--quiet', '-c', `mesa/${project}-${start}`)
       writeFileSync(join(work, name, '.git/hooks/pre-push'), `#!/bin/sh\nwhile read -r _ _ ref _; do case "$ref" in ${[...new Set([base, 'main', 'master'])].map(b => `"refs/heads/${b}"`).join('|')}) echo "Mesa: open a pull request instead of pushing to this branch." >&2; exit 1;; esac; done\n`, { mode: 0o755 })
     }
-    const text = `${readFileSync(new URL('prompt.md', import.meta.url), 'utf8')}\nMesa project: ${project}. The owner just answered or started these items: ${items.join(', ')}.${note && ` Already done by this computer: ${note.trim()}`}`
+    const text = `${readFileSync(new URL('prompt.md', import.meta.url), 'utf8')}\nMesa project: ${project}. The owner just answered or started these items: ${items.join(', ')}.${note && ` Already done by this computer: ${note.trim()}`}${orders.map(o => `\n\nThe owner handed over item ${o.item} with this note: ${o.note}`).join('')}`
     const cwd = repos.length === 1 ? join(work, readdirSync(work)[0]) : work
-    await finish(config.command[0], [...config.command.slice(1), text], cwd, config.hours * 3600e3)
+    const [program, ...args] = config.command ?? agent(orders.length > 0)
+    await finish(program, [...args, text], cwd, config.hours * 3600e3)
   } catch (e) { if (e) error = /ull request|^Nothing/.test(e.message) ? e.message : `The agent ${/^(ran|stopped)/.test(e.message) ? e.message : 'could not run: ' + e.message}` }
   log(`${project} ${start}: ${note}${error ?? 'finished'}`)
   running.delete(start)

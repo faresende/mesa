@@ -90,13 +90,15 @@ const cloud = () => runners.find(r => r.kind === 'cloud')
 const running = s => s.state === 'started' && runners.some(r => r.id === s.runner_id && r.kind === 'computer')
 const lastStart = i => starts.findLast(x => x.items.includes(i.id))
 const starting = i => { const s = lastStart(i); return !!s && (['waiting', 'sent'].includes(s.state) || running(s)) }
+// An agent has it, so it cannot be taken back.
+const taken = i => { const s = lastStart(i); return !!s && (s.state === 'sent' || running(s)) }
 const startable = i => !!cloud() || computersFor(i.project_id).length > 0
-const merging = s => items.some(i => s.items.includes(i.id) && i.outcome === 'approved' && i.merge_url)
+const merging = s => items.some(i => s.items.includes(i.id) && i.outcome === 'approved' && i.merge_url && !i.merged_at)
 function startText(s) {
   const by = s.agent ? ` by ${s.agent}` : ''
   const asleep = !cloud() && computersFor(s.project_id).length && !computersFor(s.project_id).some(awake)
-  if (s.state === 'waiting') return held(s.project_id) ? 'Waits until you resume agents' : asleep ? `Waits for ${computersFor(s.project_id)[0].name} to wake up`
-    : starts.some(x => x.project_id === s.project_id && running(x)) ? 'Starts when the current run in this project ends' : new Date(s.due_at) > Date.now() ? (merging(s) ? 'Merges in about a minute' : 'Work resumes in about a minute') : 'Starts in a moment'
+  if (s.state === 'waiting') return (s.note ? `${s.note} ` : '') + (held(s.project_id) ? 'Waits until you resume agents' : asleep ? `Waits for ${computersFor(s.project_id)[0].name} to wake up`
+    : !merging(s) && starts.some(x => x.project_id === s.project_id && running(x)) ? 'Starts when the current run in this project ends' : new Date(s.due_at) > Date.now() ? (merging(s) ? 'Merges in about a minute' : 'Work resumes in about a minute') : 'Starts in a moment')
   if (s.note && s.state !== 'failed') return s.note + (running(s) ? ' Work goes on.' : '')
   return { sent: `Starting ${s.agent}`, started: `Picked up${by} ${day(s.updated_at)}`, finished: `Picked up${by}, run ended ${day(s.updated_at)}`, failed: s.runner_id && s.agent ? `Failed${by}` : 'Failed to start' }[s.state]
 }
@@ -440,12 +442,13 @@ const authorizationId = () => location.pathname === '/oauth/consent' && new URLS
 function itemDetail(i) {
   const done = i.state === 'done', shot = shots[i.shot_path]
   const links = linksOf(i)
-  const label = { approve: 'Comment, needed to send it back', decide: i.options.length ? 'Or write your own' : 'Your decision', do: 'Note, optional' }[i.type]
+  const label = { approve: 'Comment, needed to send it back', decide: i.options.length ? 'Or write your own' : 'Your decision', do: startable(i) ? 'Note, or what an agent should do' : 'Note, optional' }[i.type]
   const button = ([v, l, first]) => `<button class="button${first ? '' : ' secondary'}" value="${v}">${v === 'approved' ? icon('done') : v === 'sent back' ? icon('sendback') : ''}${l}</button>`
   const buttons = done ? (lastStart(i)?.note ? [] : [['reopen', 'Undo']])
     : i.type === 'approve' ? [['approved', approveText(i), true], ['sent back', 'Send back']]
     : i.type === 'decide' ? [['decided', 'Save decision', true]]
-    : i.type === 'do' ? [['done', 'Mark done', true]]
+    : i.type === 'do' ? [['done', 'Mark done', true], ...startable(i) ? [['hand', 'Hand to an agent']] : []]
+    : i.comment ? [...taken(i) ? [] : [['back', 'Take it back']], ['done', 'Done']]
     : i.state === 'queued' && startable(i) && !starting(i) && !held(i.project_id) ? [['start', 'Start now', true], ['flight', STATE.flight], ['parked', STATE.parked], ['done', 'Done']]
     : [...Object.entries(STATE).filter(([s]) => s !== i.state), ['done', 'Done', true]]
   const more = `${i.steps.length ? `<ol class="steps">${i.steps.map(s => `<li><div>${prose(s)}</div></li>`).join('')}</ol>` : ''}
@@ -585,9 +588,11 @@ async function draw(kept) {
 async function openLinked() {
   const id = Number(location.hash.match(/^#item\/(\d+)$/)?.[1])
   if (!id || !projects.length) return
-  history.replaceState(null, '', '#home')
+  // Agents' work is not on the home page, so the open layout shows it beside its project.
+  const i = items.find(x => x.id === id)
+  history.replaceState(null, '', i?.type === 'feature' ? `#project/${i.project_id}` : '#home')
   await draw()
-  if (items.some(i => i.id === id)) openItem(id)
+  if (i) openItem(id)
   else say('That item is no longer here.')
 }
 async function refresh() {
@@ -626,15 +631,16 @@ async function defer(id, until) {
 async function answer(id, value, fromList, option) {
   const i = items.find(x => x.id === id)
   if (value === 'start') return change(db.rpc('start_item', { item: id }).then(({ error }) => ({ error })), 'Starting. The item shows who picked it up.')
+  if (value === 'back') return change(db.rpc('take_back', { item: id }).then(({ error }) => ({ error })), 'It is back on your list.', { after: () => { drafts[id] ??= i.comment; dismiss(itemDialog) } })
   if (option && !i.options.some(o => o.label === option)) return say('Not saved: the answers changed since you opened it. Look again.')
   const comment = [option, !fromList && drafts[id]?.trim()].filter(Boolean).join('\n\n') || null
-  if (!comment && (value === 'sent back' || value === 'decided')) {
+  if (!comment && ['sent back', 'decided', 'hand'].includes(value)) {
     const error = $('#item-error')
-    error.textContent = value === 'decided' ? 'Write the decision first.' : 'Say what should change first.'
+    error.textContent = value === 'decided' ? 'Write the decision first.' : value === 'hand' ? 'Say what the agent should do first.' : 'Say what should change first.'
     error.hidden = false
     return $('#item-form textarea').focus()
   }
-  const to = next(i, value, comment), finished = to.state === 'done'
+  const to = next(i, value, comment), finished = to.state === 'done' || value === 'hand'
   if (finished) was[id] = i.state
   // The row is struck through at once, and stays long enough to be seen.
   let ready
@@ -655,6 +661,7 @@ async function answer(id, value, fromList, option) {
     }
     dismiss(itemDialog)
   }
+  if (value === 'hand') return change(db.rpc('hand_over', { item: id, note: comment }).then(({ error }) => ({ error })), 'Handed over. An agent starts in about a minute.', { undo: `data-take="${id}"`, after })
   // Matching updated_at means you never approve something an agent has just changed.
   await change(db.from('items').update(to).eq('id', id).eq('updated_at', i.updated_at).select('id'),
     value === 'reopen' ? 'Reopened.' : finished ? `${OUTCOME[value]}.${value === 'approved' && i.merge_url && !held(i.project_id) ? ' It merges in about a minute.' : !resumes(i) || value === 'withdrawn' ? '' : held(i.project_id) ? ' Work waits until you resume agents.' : ' Work resumes in about a minute.'}` : `Moved to ${STATE[value].toLowerCase()}.`,
@@ -711,7 +718,7 @@ document.addEventListener('click', async e => {
   if (link && jump(link.dataset.sectionLink, !reduced())) return e.preventDefault()
   const b = e.target.closest('button')
   if (!b) return
-  const { check, approve, choose, discard, undo, revert, pause, open, form, retry, drop, archive, restore, revoke, push, defer: away, back, consent: verdict } = b.dataset
+  const { check, approve, choose, discard, undo, revert, pause, open, form, retry, drop, archive, restore, revoke, push, defer: away, back, take, consent: verdict } = b.dataset
   const setArchived = (id, archived) => db.from('projects').update({ archived }).eq('id', id).select('id')
   if (open) openItem(+open)
   else if (b.dataset.only) { only = only === b.dataset.only ? null : b.dataset.only; await draw(); main.querySelector(`[data-only="${b.dataset.only}"]`)?.focus({ preventScroll: true }) }
@@ -735,6 +742,7 @@ document.addEventListener('click', async e => {
   }
   else if ('modeToggle' in b.dataset) theme.set('mode', getComputedStyle(root).colorScheme === 'dark' ? 'light' : 'dark')
   else if (retry) await change(db.rpc('retry_start', { start: Number(retry) }).then(({ error }) => ({ error })), 'Trying again.')
+  else if (take) await answer(Number(take), 'back')
   else if (revert) await change(db.rpc('undo_change', { change: Number(revert) }).then(({ error }) => ({ error })), 'Undone.')
   else if (pause) {
     const row = { kind: pause, target: b.dataset.target }
