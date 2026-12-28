@@ -3,7 +3,7 @@ import { test, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { createDecipheriv, createECDH, createHash, createPublicKey, hkdfSync, randomBytes, randomUUID, verify } from 'node:crypto'
 import { execSync, spawn } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, utimesSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createServer } from 'node:http'
@@ -684,6 +684,19 @@ test('a computer comes first, and the cloud steps in when it is asleep', async t
   assert.match(told, /gh pr merge/)
   assert.doesNotMatch(told, /wrangler|db push/)
   worker.kill()
+
+  // Once it is updated it takes no new agent, waits for the one that runs, and leaves so the new version can start.
+  assert.ifError((await owner.from('projects').update({ resumes: true }).eq('id', 'beta')).error)
+  start(['sh', '-c', 'sleep 6'], { projects: { alpha: [repo], beta: [repo] } })
+  await answer()
+  await until('the agent', async () => (await latest()).state === 'started', 20)
+  utimesSync('computer/mesa-computer.mjs', new Date(), new Date())
+  const later = await log({ project: 'beta', type: 'do', title: 'Later', blocks: 'More' })
+  assert.ifError((await owner.from('items').update({ state: 'done', outcome: 'done' }).eq('id', later.id)).error)
+  sql(`update public.starts set due_at = now() where state = 'waiting'`)
+  await until('the program to end', () => worker.exitCode === 0, 20)
+  assert.deepEqual((await owner.from('starts').select('state').order('id', { ascending: false }).limit(2)).data.map(x => x.state), ['waiting', 'finished'])
+  sql('delete from public.starts')
 
   // A pause stops the agent that is running, and it starts over afterwards.
   start(['sh', '-c', 'echo begun; exec sleep 60'])

@@ -132,13 +132,14 @@ async function loop() {
   log(`Watching ${Object.keys(config.projects).join(', ')}.`)
   const own = fileURLToPath(import.meta.url), version = statSync(own).mtimeMs
   for (let last; ; await new Promise(r => setTimeout(r, config.every * 1000))) {
-    // A deploy can update this program. Whatever keeps it running starts the new one.
-    if (!running.size && statSync(own).mtimeMs !== version) { log('Updated, so starting again.'); process.exit(0) }
+    // A deploy can update this program. It takes no new agents then, lets the running ones end, and whatever keeps it running starts the new one.
+    const old = statSync(own).mtimeMs !== version
+    if (!running.size && old) { log('Updated, so starting again.'); process.exit(0) }
     try {
       // What the owner paused is stopped here. Mesa keeps it waiting, and gives it out again when they resume.
       if (running.size) for (const id of await ask('paused_starts', { running: [...running.keys()] }, token)) { log(`${id}: paused by the owner`); running.get(id)?.stop.abort() }
       const can = ready() ? Object.keys(config.projects) : []
-      const [work] = await ask('claim_start', { can, running: [...running.keys()], room: running.size < config.atOnce }, token)
+      const [work] = await ask('claim_start', { can, running: [...running.keys()], room: !old && running.size < config.atOnce }, token)
       if (work) { work.stop = new AbortController(); running.set(work.start, work); log(`${work.project} ${work.start}: started for items ${work.items}`); run(work, token) }
       for (const f of readdirSync(RUNS)) if (Date.now() - statSync(join(RUNS, f)).mtimeMs > KEEP_DAYS * 864e5) rmSync(join(RUNS, f), { recursive: true })
       last = null
