@@ -110,39 +110,63 @@ code{font-family:var(--mono);font-size:.82em;overflow-wrap:anywhere}
 @media(max-width:799px){.dialog-actions .button[value=start]{flex:1 0 100%}}
 .pickup a{color:inherit}
 
-/* Paused is a state you chose, not a problem. */
-.trouble.calm{box-shadow:inset 0 0 0 1px var(--ink);color:var(--ink);align-items:center}
-.agent-line{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s3);margin-bottom:var(--s4)}
+/* An action in a line of text. */
+.text-action{flex:none;min-width:44px;min-height:44px;padding:0;border:0;background:transparent;color:var(--accent-text);font-size:var(--size-note);line-height:var(--line-note);font-weight:550;text-align:right}
+.text-link{display:inline;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px;cursor:pointer}
+@media(hover:hover) and (pointer:fine){.text-action:hover{text-decoration:underline;text-underline-offset:4px}.text-link:hover{color:var(--accent-text)}}
+
+/* Paused is a state you chose, so it is solid and not red. */
+.paused{display:flex;align-items:center;justify-content:space-between;gap:var(--s4);margin:var(--s3) 0;padding:var(--s1) var(--s4);background:var(--ink);color:var(--bg);font-size:var(--size-note);line-height:var(--line-note)}
+:root .paused p{margin:0;color:inherit;font-size:inherit;line-height:inherit}
+.paused .icon{margin-right:var(--s3)}
+.paused .text-action{color:inherit;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
+.agent-line{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 var(--s4);margin-bottom:var(--s3)}
 .agent-line>:first-child{margin:0}
-.button>.icon{flex:none}
+:root[data-route] :is(.agent-line,.rows) .button{min-height:44px;padding:0;background:transparent;box-shadow:none;color:var(--accent-text);font-size:var(--size-note);line-height:var(--line-note)}
+.rows .button+.button{margin-left:var(--s2)}
 
-/* Answers to tap. */
-.decision-options small,.choices small{display:block;font-size:var(--size-label);line-height:var(--line-label);font-weight:400}
-.decision-options .button{text-align:left}
-.choices{display:grid;gap:var(--s3);margin:var(--s6) 0}
-.choices .button{display:block;width:100%;text-align:left;white-space:normal}
-.choice-note{display:block;margin-top:var(--s1,4px);font-size:var(--size-note);line-height:var(--line-note);font-weight:400}
+/* Answers to tap: a ruled list, with the marks where a to-do has its box. */
+.choices{--mark:20px;--mark-gutter:36px;margin:var(--s4) 0 var(--s6)}
+.item-body .choices{--mark:var(--check-size);--mark-gutter:var(--check-gutter);margin:0 0 0 calc(-1*var(--check-gutter))}
+.dialog-body .choices~.field textarea{min-height:56px}
+.choice{display:grid;grid-template-columns:var(--mark) minmax(0,1fr) auto;column-gap:calc(var(--mark-gutter) - var(--mark));align-items:baseline;width:100%;min-height:44px;padding:var(--s2) 0;border:0;text-align:left;color:var(--ink);font-size:var(--size-body);line-height:var(--line-body);background:linear-gradient(var(--line),var(--line)) 100% 0/calc(100% - var(--mark-gutter)) 1px no-repeat}
+.item-body .choice:first-child{background:none}
+.choice svg{align-self:start;width:var(--mark);height:var(--mark);margin-top:calc((var(--line-body) - var(--mark))/2);fill:none;stroke:currentColor;stroke-width:2}
+.choice .dot{fill:var(--accent);stroke:none;opacity:0}
+.choice.is-picked .dot{opacity:1}
+.choice span{min-width:0;overflow-wrap:anywhere}
+.choice small{display:block;font-size:var(--size-note);line-height:var(--line-note);color:var(--muted)}
+.choice em{padding-left:var(--s4);font-size:var(--size-note);color:var(--accent-text)}
+@media(hover:hover) and (pointer:fine){.choice:hover{color:var(--accent-text)}.choice:hover .dot{opacity:.35}}
 
-/* Activity: a line per project and day, with the changes inside. */
+/* Activity: a line per project and day, with the changes inside in the same columns. */
 .activity-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s3) var(--s4);padding-bottom:0}
+:root[data-route] .activity-head{padding-bottom:0}
 .activity-head h1{margin:0}
-.activity-head :is(.trouble,.tabs){flex:1 0 100%;margin:0}
+.activity-head :is(.paused,.tabs){flex:1 0 100%;margin:0}
 .tabs{display:flex;gap:var(--s6)}
 .tabs a{display:flex;align-items:center;min-height:44px;color:var(--muted);text-decoration:none}
 .tabs a[aria-current]{color:var(--ink);box-shadow:inset 0 -2px currentColor}
-.activity{padding:var(--s6) 0 var(--s16);max-width:var(--text-width);display:grid;gap:var(--s8)}
-.activity h2{font-size:var(--size-body);line-height:var(--line-body);margin-bottom:var(--s2)}
-.activity details{box-shadow:inset 0 -1px var(--line)}
-.activity summary{display:grid;grid-template-columns:minmax(0,6.5em) minmax(0,1fr) 12px;gap:var(--s4);align-items:baseline;padding:var(--s3) 0;min-height:44px;cursor:pointer;list-style:none}
+.activity{--first:7em;padding:var(--s6) 0 var(--s16);max-width:var(--text-width);display:grid;gap:var(--s8)}
+.activity h2{font-size:var(--size-section);line-height:var(--line-section);margin-bottom:var(--s2)}
+.activity :is(summary,li){display:grid;grid-template-columns:var(--first) minmax(0,1fr) auto;column-gap:var(--s4);align-items:baseline;font-size:var(--size-note);line-height:var(--line-note)}
+.activity details+details{box-shadow:inset 0 1px var(--line)}
+.activity summary{padding:var(--s3) 0;min-height:48px;cursor:pointer;list-style:none}
 .activity summary::-webkit-details-marker{display:none}
-.activity summary::after{content:'+';text-align:right}
-.activity details[open] summary::after{content:'\2212'}
+.activity summary b{overflow-wrap:anywhere}
+.activity summary::after{content:'';width:8px;height:8px;margin-right:4px;border:solid var(--muted);border-width:0 2px 2px 0;transform:translateY(-4px) rotate(45deg)}
+.activity details[open] summary::after{transform:rotate(225deg)}
 .activity ul{list-style:none;margin:0;padding:0 0 var(--s4)}
-.activity li{display:flex;align-items:center;justify-content:space-between;gap:var(--s4);padding:var(--s2) 0;font-size:var(--size-note);line-height:var(--line-note)}
+.activity li{padding:var(--s1) 0}
 .activity li>div{min-width:0}
-.activity li .button{flex:none;min-height:44px}
+.activity li .text-link{text-decoration:none}
 .activity li .meta{display:block}
-.activity .undone>div{text-decoration:line-through;color:var(--muted)}
-.did{font-weight:650}
-.text-link{display:inline;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
-.rows li{flex-wrap:nowrap}
+.activity .undone :is(.did,.text-link,div>span:first-child){text-decoration:line-through;color:var(--muted)}
+.did{color:var(--muted)}
+@media(max-width:599px){.activity{--first:5.5em}}
+
+/* How long nothing happened, and the way out. */
+.idle{display:flex;flex-wrap:wrap;align-items:center;column-gap:var(--s3);color:var(--muted)}
+.idle .text-link{min-height:44px}
+.dialog-body>.idle{margin-top:var(--s3);font-size:var(--size-note)}
+.agent-row .meta{display:block}

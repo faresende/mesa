@@ -42,6 +42,8 @@ language plpgsql set search_path = ''
 as $$
 begin
   new.updated_at := now();
+  -- Logging the same thing again is not activity, so it does not hide that an item is idle.
+  if tg_op = 'UPDATE' and to_jsonb(new) - 'updated_at' = to_jsonb(old) - 'updated_at' then new.updated_at := old.updated_at; end if;
   if new.state <> 'done' then new.resolved_at := null;
   elsif tg_op = 'INSERT' or old.state <> 'done' then new.resolved_at := now();
   end if;

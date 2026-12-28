@@ -12,8 +12,9 @@ const itemDialog = $('#item-dialog'), formDialog = $('#form-dialog')
 
 const KIND = { do: 'To do', approve: 'To approve', decide: 'Decision', feature: 'Feature' }
 const STATE = { flight: 'In flight', queued: 'Queued', parked: 'Parked' }
-const OUTCOME = { done: 'Done', approved: 'Approved', 'sent back': 'Sent back', decided: 'Decided', withdrawn: 'Withdrawn' }
+const OUTCOME = { done: 'Done', approved: 'Approved', 'sent back': 'Sent back', decided: 'Decided', withdrawn: 'Dropped' }
 const CLOSED_DAYS = 14
+const IDLE_DAYS = 14
 
 // Which item is open, and on the open Duo whether the right page shows it or its project.
 let activeId = null, detailMode = 'project', trigger = null
@@ -71,10 +72,11 @@ const paused = (kind, target = '') => pauses.some(x => x.kind === kind && x.targ
 const runnersFor = id => runners.filter(r => r.kind === 'cloud' || r.can.includes(id))
 const held = id => paused('all') || paused('project', id) || runnersFor(id).length > 0 && runnersFor(id).every(r => paused('runner', r.id))
 const pauseButton = (kind, target = '', label = 'Pause', first) => paused(kind, target)
-  ? `<button type="button" class="button" data-pause="${kind}" data-target="${esc(target)}" data-on>${kind === 'project' ? 'Resume agents here' : 'Resume'}</button>`
+  ? `<button type="button" class="button" data-pause="${kind}" data-target="${esc(target)}" data-on>${icon('inFlight')}${kind === 'project' ? 'Resume agents here' : 'Resume'}</button>`
   : `<button type="button" class="button${first ? '' : ' secondary'}" data-pause="${kind}" data-target="${esc(target)}">${icon('parked')}${label}</button>`
-const pauseNote = p => paused('all') ? `<div class="trouble calm"><p>All agents are paused.</p>${pauseButton('all')}</div>`
-  : p && paused('project', p.id) ? `<div class="trouble calm"><p>Agents are paused in ${esc(p.name)}.</p>${pauseButton('project', p.id)}</div>` : ''
+const resume = (kind, target = '') => `<button type="button" class="text-action" data-pause="${kind}" data-target="${esc(target)}" data-on>Resume</button>`
+const pauseNote = p => paused('all') ? `<div class="paused"><p>${icon('parked')}All agents are paused</p>${resume('all')}</div>`
+  : p && paused('project', p.id) ? `<div class="paused"><p>${icon('parked')}Agents are paused in ${esc(p.name)}</p>${resume('project', p.id)}</div>` : ''
 
 // What Mesa did about the work this item was holding up.
 const resumes = i => i.blocks && projects.find(p => p.id === i.project_id)?.resumes
@@ -125,15 +127,15 @@ const isCompact = () => isDuo() || isPhone()
 const twoPages = () => isSpread() && ['home', 'projects', 'project'].includes(route().name)
 
 function summary(list, r) {
-  return `<nav class="summary" aria-label="Show only">${choices(list, r.base, r.view)}</nav>`
+  return `<nav class="summary" aria-label="Show only">${tiles(list, r.base, r.view)}</nav>`
 }
 // Each number opens its list, and closes it when it is already open.
-const choices = (list, base, view) => Object.entries(viewOf).map(([id, of]) => {
+const tiles = (list, base, view) => Object.entries(viewOf).map(([id, of]) => {
   const n = of(list).length, on = id === view
   return `<a class="summary-choice${id === 'queued' ? ' agent-summary' : ''}${n ? '' : ' none'}" href="#${esc(on ? base : base + '/' + id)}" data-filter="${id}"${on ? ' aria-current="true"' : ''}>
     <span class="summary-number"><b>${n}</b></span><span class="summary-label">${LABEL[id]}</span><span class="summary-short">${id === 'approve' ? 'Approve' : LABEL[id]}</span></a>`
 }).join('')
-const figures = p => `<nav class="figures" aria-label="${esc(p.name)}, by kind">${choices(ofProject(p), 'project/' + p.id).replaceAll('To approve', 'Approve')}</nav>`
+const figures = p => `<nav class="figures" aria-label="${esc(p.name)}, by kind">${tiles(ofProject(p), 'project/' + p.id).replaceAll('To approve', 'Approve')}</nav>`
 
 const author = i => [i.logged_by || 'You', day(i.created_at)].join(', ')
 function dueNote(i) {
@@ -141,9 +143,16 @@ function dueNote(i) {
   if (i.due < today()) return `<p class="due is-overdue"><s>${day(i.due)}</s> <strong>overdue</strong></p>`
   return `<p class="due">Due ${i.due === today() ? 'today' : day(i.due)}</p>`
 }
+// What waits for you, and the backlog. Work an agent carries, work you parked and a date still to come are left alone.
+function idleDays(i) {
+  const days = Math.floor((Date.now() - new Date(i.updated_at)) / 864e5)
+  return days >= IDLE_DAYS && ['open', 'queued'].includes(i.state) && !(i.due > today()) ? days : 0
+}
+const dropLink = i => `<button type="button" class="text-link" data-discard="${i.id}" aria-label="Drop: ${esc(i.title)}">Drop it</button>`
 // Notes in the margin.
 function annotation(i, compact) {
   const parts = [dueNote(i), i.blocks && `<p class="blocker">Holds up: ${esc(i.blocks)}</p>`, nothingToSee(i) && '<p>No screenshot yet</p>',
+    idleDays(i) && `<p class="idle">Idle for ${idleDays(i)} days ${dropLink(i)}</p>`,
     !compact && i.type !== 'feature' && `<p class="agent-note">${esc(author(i))}</p>`].filter(Boolean)
   if (!parts.length) return ''
   return `<aside class="annotation" aria-label="Notes for ${esc(i.title)}">${parts.join('')}</aside>`
@@ -157,18 +166,19 @@ const nothingToSee = i => i.type === 'approve' && !shots[i.shot_path] && !linksO
 // Only a to-do has a mark. Approvals and decisions have buttons that say what they do.
 const check = i => `<span class="check-anchor">${i.type === 'do' ? `<button class="item-check" role="checkbox" aria-checked="false" data-check="${i.id}" aria-label="Mark done: ${esc(i.title)}"><svg class="check-glyph" viewBox="0 0 24 24" aria-hidden="true"><path class="check-outline" d="M1 1H23V23H1Z"/><path class="check-tick" d="M5 12L10 17L20 6"/></svg></button>` : ''}</span>`
 
-const optionText = o => `<span>${esc(o.label)}${o.recommended ? '<small>Recommended</small>' : ''}</span>`
+// One tap answers. In the list the marks stand where a to-do has its box.
+const choices = (i, attr, notes) => `<div class="choices">${i.options.map(o => `<button class="choice" ${attr} data-option="${esc(o.label)}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle class="dot" cx="12" cy="12" r="5"/></svg><span>${esc(o.label)}${notes && o.note ? `<small>${esc(o.note)}</small>` : ''}</span>${o.recommended ? '<em>Recommended</em>' : ''}</button>`).join('')}</div>`
 
 function row(i, inProject) {
   const shot = i.type === 'approve' && shots[i.shot_path], chosen = i.id === activeId && isSpread()
   const note = annotation(i, isCompact())
   const why = i.detail && !isCompact()
-  const action = i.type === 'decide' ? i.options.length ? `<div class="decision-options">${i.options.map(o => `<button class="button${o.recommended ? '' : ' secondary'}" data-choose="${i.id}" data-option="${esc(o.label)}">${optionText(o)}</button>`).join('')}<button class="button secondary" data-open="${i.id}">Something else</button></div>` : `<div class="decision-options"><button class="button secondary" data-open="${i.id}">Write your answer</button></div>`
+  const action = i.type === 'decide' ? i.options.length ? choices(i, `data-choose="${i.id}"`) : `<div class="decision-options"><button class="button secondary" data-open="${i.id}">Write your answer</button></div>`
     : i.type === 'approve' ? `<div class="decision-options">${shot ? `<button class="button" data-approve="${i.id}" aria-label="Approve: ${esc(i.title)}">Approve</button>` : ''}<button class="button secondary" data-open="${i.id}">Review it</button></div>`
     : ''
   return `<article class="work-item${note ? ' has-list-note' : ''}${shot ? ' has-proof' : ''}${chosen ? ' is-selected' : ''}" data-item="${i.id}"${inProject ? ' data-project-context="true"' : ''}>
     ${inProject ? '' : `<p class="list-project">${esc(projectName(i.project_id))}</p>`}
-    <h3 class="item-title">${check(i)}<button class="text-trigger" data-open="${i.id}"${chosen ? ' aria-current="true"' : ''}><span class="title-text">${i.type === 'do' ? withArrow(i.title) : esc(i.title)}</span></button></h3>
+    <h3 class="item-title">${check(i)}<button class="text-trigger" data-open="${i.id}"${chosen ? ' aria-current="true"' : ''}><span class="title-text">${i.type === 'do' || i.options.length ? withArrow(i.title) : esc(i.title)}</span></button></h3>
     ${shot ? `<button class="approval-evidence" data-open="${i.id}" aria-label="Open the screenshot: ${esc(i.title)}"><img class="approval-thumbnail" src="${esc(shot)}" alt=""></button>` : ''}
     ${note}${why || action ? `<div class="item-body">${why ? `<p>${esc(brief(i.detail))}</p>` : ''}${action}</div>` : ''}
   </article>`
@@ -181,7 +191,7 @@ function brief(text) {
   return plain.length <= 160 ? plain : plain.slice(0, 160).replace(/\s\S*$/, '') + '…'
 }
 
-const agentRow = i => `<button class="agent-row" data-open="${i.id}">${esc(i.title)}</button>`
+const agentRow = i => `<button class="agent-row" data-open="${i.id}">${esc(i.title)}${idleDays(i) ? `<span class="meta">Idle for ${idleDays(i)} days</span>` : ''}</button>`
 const agentRows = (list, empty) => list.length ? list.map(agentRow).join('') : `<p class="empty">${empty}</p>`
 const agentGroup = (list, state, empty, name) => `<section class="agent-group"><h4 class="agent-heading">${icon(name)}<span>${STATE[state]} · ${inState(list, state).length}</span></h4><div>${agentRows(inState(list, state), empty)}</div></section>`
 
@@ -271,8 +281,9 @@ function changesLine(list) {
 }
 function changeRow(c) {
   const known = items.some(i => i.id === c.item_id), title = esc(changeTitle(c))
-  return `<li${c.undone ? ' class="undone"' : ''}><div><span class="did">${DID[did(c)]}</span> ${known ? `<button class="text-link" data-open="${c.item_id}">${title}</button>` : title}<span class="meta">${esc(c.agent)}, ${new Date(c.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</span></div>
-    ${c.undoable ? `<button class="button secondary" data-revert="${c.id}" aria-label="Undo: ${DID[did(c)]} ${title}">Undo</button>` : `<span class="meta">${c.undone ? 'Undone' : c.item_id ? 'Changed since' : ''}</span>`}</li>`
+  return `<li${c.undone ? ' class="undone"' : ''}><span class="did">${c.item_id || c.added ? DID[did(c)] : 'Updated'}</span>
+    <div>${known ? `<button class="text-link" data-open="${c.item_id}">${title}</button>` : `<span>${title || 'The status'}</span>`}<span class="meta">${esc(c.agent)}, ${new Date(c.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</span></div>
+    ${c.undoable ? `<button class="text-action" data-revert="${c.id}" aria-label="Undo: ${DID[did(c)]} ${title}">Undo</button>` : `<span class="meta">${c.undone ? 'Undone' : c.item_id ? 'Changed since' : ''}</span>`}</li>`
 }
 async function activityView() {
   const { data, error } = await db.rpc('activity')
@@ -289,7 +300,7 @@ function closedView() {
   return `${activityHead('closed')}<div class="closed-list">${list.map(i => `<article class="closed-row"><div>
       <span class="meta">${esc(projectName(i.project_id))}</span><button class="text-trigger" data-open="${i.id}"><h2>${esc(i.title)}</h2></button>
       <span class="meta">${OUTCOME[i.outcome]} · ${day(i.resolved_at)}</span>${i.comment ? `<p>${esc(brief(i.comment))}</p>` : ''}${pickup(i)}</div>
-      ${i.outcome === 'withdrawn' ? '' : `<button class="button secondary" data-undo="${i.id}">Undo</button>`}</article>`).join('') || '<p class="empty">Nothing closed yet.</p>'}</div>`
+      <button class="button secondary" data-undo="${i.id}">Undo</button></article>`).join('') || '<p class="empty">Nothing closed yet.</p>'}</div>`
 }
 
 async function settings() {
@@ -339,11 +350,11 @@ const authorizationId = () => location.pathname === '/oauth/consent' && new URLS
 function itemDetail(i) {
   const done = i.state === 'done', shot = shots[i.shot_path]
   const links = linksOf(i)
-  const label = { approve: 'Comment, needed to send it back', decide: i.options.length ? 'Something else, or a note with your pick' : 'Your decision', do: 'Note, optional' }[i.type]
+  const label = { approve: 'Comment, needed to send it back', decide: i.options.length ? 'Or write your own' : 'Your decision', do: 'Note, optional' }[i.type]
   const button = ([v, l, first]) => `<button class="button${first ? '' : ' secondary'}" value="${v}">${v === 'approved' ? icon('done') : v === 'sent back' ? icon('sendback') : ''}${l}</button>`
-  const buttons = done ? (i.outcome === 'withdrawn' ? [] : [['reopen', 'Undo']])
+  const buttons = done ? [['reopen', 'Undo']]
     : i.type === 'approve' ? [['approved', 'Approve', true], ['sent back', 'Send back']]
-    : i.type === 'decide' ? [['decided', 'Save decision', !i.options.some(o => o.recommended)]]
+    : i.type === 'decide' ? [['decided', 'Save decision', true]]
     : i.type === 'do' ? [['done', 'Mark done', true]]
     : i.state === 'queued' && startable(i) && !starting(i) && !held(i.project_id) ? [['start', 'Start now', true], ['flight', STATE.flight], ['parked', STATE.parked], ['done', 'Done']]
     : [...Object.entries(STATE).filter(([s]) => s !== i.state), ['done', 'Done', true]]
@@ -354,11 +365,11 @@ function itemDetail(i) {
     <header class="dialog-head"><div class="item-meta">${icon(done ? 'done' : i.type === 'feature' ? { flight: 'inFlight' }[i.state] ?? i.state : i.type)}<span>${done ? OUTCOME[i.outcome] : STATE[i.state] ?? KIND[i.type]}</span><span class="slash">/</span><span>${esc(projectName(i.project_id))}</span></div><button type="button" class="close-button" data-close aria-label="Close">${icon('close')}</button></header>
     <div class="dialog-body"><h2 id="dialog-title" tabindex="-1">${esc(i.title)}</h2><div class="why">${i.detail ? prose(i.detail) : ''}${i.type === 'approve' ? more : ''}</div>${done ? '' : annotation(i)}${figure}${i.type === 'approve' ? '' : more}
       ${i.comment ? `<p class="said">You: ${esc(i.comment)}</p>` : ''}${done || i.type === 'feature' ? pickup(i) : ''}${i.state === 'queued' && startable(i) && !starting(i) && held(i.project_id) ? '<p class="meta pickup">Agents are paused, so this cannot start now.</p>' : ''}${i.state === 'queued' && !startable(i) ? '<p class="meta pickup">To start this from here, add an agent for this project in <a href="#settings">Settings</a>.</p>' : ''}
-      ${i.options.length && !done ? `<div class="choices">${i.options.map(o => `<button class="button${o.recommended ? '' : ' secondary'}" value="decided" data-option="${esc(o.label)}">${optionText(o)}${o.note ? `<span class="choice-note">${esc(o.note)}</span>` : ''}</button>`).join('')}</div>` : ''}
+      ${i.options.length && !done ? choices(i, 'value="decided"', true) : ''}
       ${label && !done ? `<label class="field"><span>${label}</span><textarea name="comment" maxlength="4000" aria-describedby="item-error">${esc(drafts[i.id])}</textarea></label>` : ''}
       <p id="item-error" class="error inline-error" role="alert" hidden></p>
-      ${done || i.type === 'feature' ? `<p class="meta logged">${done ? 'Closed ' + day(i.resolved_at) + '. ' : ''}Logged by ${esc(author(i))}</p>` : ''}</div>
-    ${buttons.length ? `<footer class="dialog-actions">${buttons.map(button).join('')}</footer>` : ''}</form>`
+      ${done || i.type === 'feature' ? `<p class="meta logged">${done ? 'Closed ' + day(i.resolved_at) + '. ' : ''}Logged by ${esc(author(i))}</p>` : ''}${done || idleDays(i) ? '' : `<p class="idle">${dropLink(i)}</p>`}</div>
+    ${buttons.length ? `<footer class="dialog-actions"${i.options.length && !done && !drafts[i.id]?.trim() ? ' hidden' : ''}>${buttons.map(button).join('')}</footer>` : ''}</form>`
 }
 // A tall screenshot sits beside the answer, a wide one above it.
 document.addEventListener('load', e => {
@@ -533,7 +544,7 @@ async function answer(id, value, fromList, option) {
   }
   // Matching updated_at means you never approve something an agent has just changed.
   await change(db.from('items').update(to).eq('id', id).eq('updated_at', i.updated_at).select('id'),
-    value === 'reopen' ? 'Reopened.' : finished ? `${OUTCOME[value]}.${!resumes(i) ? '' : held(i.project_id) ? ' Work waits until you resume agents.' : ' Work resumes in about a minute.'}` : `Moved to ${STATE[value].toLowerCase()}.`,
+    value === 'reopen' ? 'Reopened.' : finished ? `${OUTCOME[value]}.${!resumes(i) || value === 'withdrawn' ? '' : held(i.project_id) ? ' Work waits until you resume agents.' : ' Work resumes in about a minute.'}` : `Moved to ${STATE[value].toLowerCase()}.`,
     { undo: finished && id, after, ready })
 }
 
@@ -576,6 +587,7 @@ document.addEventListener('input', e => {
   const form = e.target.closest('#item-form')
   if (!form) return
   drafts[form.dataset.item] = e.target.value
+  if (form.querySelector('.choices')) form.querySelector('.dialog-actions').hidden = !e.target.value.trim()
   $('#item-error').hidden = true
 })
 document.addEventListener('pointerdown', () => { root.dataset.inputModality = 'pointer' }, true)
@@ -585,15 +597,16 @@ document.addEventListener('click', async e => {
   if (link && jump(link.dataset.sectionLink, !reduced())) return e.preventDefault()
   const b = e.target.closest('button')
   if (!b) return
-  const { check, approve, choose, undo, revert, pause, open, form, retry, drop, archive, restore, revoke, consent: verdict } = b.dataset
+  const { check, approve, choose, discard, undo, revert, pause, open, form, retry, drop, archive, restore, revoke, consent: verdict } = b.dataset
   const setArchived = (id, archived) => db.from('projects').update({ archived }).eq('id', id).select('id')
   if (open) openItem(+open)
   else if (form && b.type === 'button' || form && !b.form) openForm(form, b.dataset.project)
   else if ('close' in b.dataset) dismiss(b.closest('dialog'))
-  else if (check || approve || choose || undo) {
-    const i = items.find(x => x.id === +(check ?? approve ?? choose ?? undo))
+  else if (check || approve || choose || discard || undo) {
+    if (choose) b.classList.add('is-picked')
+    const i = items.find(x => x.id === +(check ?? approve ?? choose ?? discard ?? undo))
     b.disabled = true
-    try { await answer(i.id, undo ? 'reopen' : approve ? 'approved' : choose ? 'decided' : 'done', !undo, b.dataset.option) }
+    try { await answer(i.id, undo ? 'reopen' : approve ? 'approved' : choose ? 'decided' : discard ? 'withdrawn' : 'done', !undo, b.dataset.option) }
     catch (err) { say(`That did not work: ${err.message}`) }
     finally { b.disabled = false }
   } else if ('copy' in b.dataset) {

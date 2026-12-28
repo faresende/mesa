@@ -85,6 +85,8 @@ test('logging the same ref twice keeps one item', async () => {
   const b = await log({ ref: 'pr-1', title: 'Second' })
   assert.equal(a.id, b.id)
   assert.equal(b.title, 'Second')
+  const again = await log({ ref: 'pr-1', title: 'Second' })
+  assert.equal(again.updated_at, b.updated_at)
 })
 
 test('an agent cannot answer for the owner', async () => {
