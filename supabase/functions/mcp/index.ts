@@ -8,6 +8,7 @@ Item types: "do" (an action for the owner, with numbered steps), "approve" (some
 Start by calling list_items for the project. Before you finish, log what you left unfinished, anything you need from the owner, and the project's new status.
 Give every item a ref that would be the same next time (pr-359, issue-80), so logging it again updates it instead of adding a duplicate.
 Set blocks on anything that holds work up: the owner's answer can start an agent to carry on, and that agent has only what the items say, so describe the next step in the held up feature.
+When a pull request is ready, log an approve item with merge set: approving it merges that commit, so the owner is not asked twice.
 Only the owner approves, sends back or decides. Withdraw an ask that no longer applies.
 Give a decision two to four options the owner can tap. Mark one as recommended only when a fact makes it better, never when it is a matter of taste.
 The owner can pause agents. If a change is refused for that reason, stop the work and say so. The owner sees every change you make and can undo it.
@@ -33,9 +34,16 @@ const fields = {
     note: z.string().max(200).optional().describe('What it means or costs, in one line'),
     recommended: z.boolean().optional().describe('At most one, and only when a fact makes it the better choice'),
   })).max(4).describe('For type decide: two to four answers the owner can tap. The answer comes back as the comment. An empty list removes them'),
+  merge: z.object({
+    pr: z.string().regex(/^https:\/\/github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+\/pull\/[1-9][0-9]*$/).describe('The address of the pull request'),
+    sha: z.string().regex(/^[0-9a-f]{40}$/).describe('Its newest commit, the one the owner is looking at'),
+  }).nullable().describe('For type approve: the pull request the owner\'s computer merges when they approve. Say in detail what goes live with it. After a new push, send the new commit: another one is not merged'),
   due: z.iso.date().nullable().describe('YYYY-MM-DD, only for a real deadline'),
 }
-const COLUMNS = 'id, project_id, type, state, title, detail, steps, links, options, shot_path, blocks, due, ref, logged_by, outcome, comment, updated_at, resolved_at'
+const COLUMNS = 'id, project_id, type, state, title, detail, steps, links, options, shot_path, blocks, merge_url, merge_sha, due, ref, logged_by, outcome, comment, updated_at, resolved_at'
+
+const row = ({ merge, ...rest }: { merge?: { pr: string; sha: string } | null; [key: string]: unknown }) =>
+  merge === undefined ? rest : { ...rest, merge_url: merge?.pr ?? null, merge_sha: merge?.sha ?? null }
 
 // deno-lint-ignore no-explicit-any
 function ok(result: { data: any; error: { message: string } | null }) {
@@ -98,14 +106,14 @@ Deno.serve(pipeline(
       inputSchema: z.object({
         project,
         type: z.enum(['do', 'approve', 'decide', 'feature']),
-        ...z.object(fields).partial({ detail: true, steps: true, links: true, options: true, blocks: true, due: true }).shape,
+        ...z.object(fields).partial({ detail: true, steps: true, links: true, options: true, blocks: true, merge: true, due: true }).shape,
         state: z.enum(['queued', 'flight', 'parked']).default('queued').describe('For type feature only: flight means being worked on now'),
         ref: z.string().min(1).max(80).describe('A stable name for this item, such as pr-359 or issue-80'),
         logged_by: z.string().max(80).describe('Which assistant or tool is logging this, such as Claude Code'),
       }), annotations: { ...write, idempotentHint: true },
     }, async ({ project, state, ...rest }) =>
       logged(await supabase.from('items')
-        .upsert({ ...rest, project_id: project, state: rest.type === 'feature' ? state : 'open' }, { onConflict: 'user_id,project_id,ref' })
+        .upsert({ ...row(rest), project_id: project, state: rest.type === 'feature' ? state : 'open' }, { onConflict: 'user_id,project_id,ref' })
         .select(COLUMNS)))
 
     server.registerTool('update_item', {
@@ -117,7 +125,7 @@ Deno.serve(pipeline(
         outcome: z.enum(['done', 'withdrawn']).optional().describe('Closes the item'),
       }), annotations: write,
     }, async ({ id, state, outcome, ...rest }) => {
-      const change = outcome ? { ...rest, state: 'done', outcome } : state ? { ...rest, state, outcome: null } : rest
+      const change = { ...row(rest), ...outcome ? { state: 'done', outcome } : state ? { state, outcome: null } : {} }
       const result = await supabase.from('items').update(change).eq('id', id).select(COLUMNS)
       if (!result.error && !result.data.length) throw new Error(`There is no item ${id}.`)
       return logged(result)

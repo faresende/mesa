@@ -88,11 +88,13 @@ const running = s => s.state === 'started' && runners.some(r => r.id === s.runne
 const lastStart = i => starts.findLast(x => x.items.includes(i.id))
 const starting = i => { const s = lastStart(i); return !!s && (['waiting', 'sent'].includes(s.state) || running(s)) }
 const startable = i => !!cloud() || computersFor(i.project_id).length > 0
+const merging = s => items.some(i => s.items.includes(i.id) && i.outcome === 'approved' && i.merge_url)
 function startText(s) {
   const by = s.agent ? ` by ${s.agent}` : ''
   const asleep = !cloud() && computersFor(s.project_id).length && !computersFor(s.project_id).some(awake)
   if (s.state === 'waiting') return held(s.project_id) ? 'Waits until you resume agents' : asleep ? `Waits for ${computersFor(s.project_id)[0].name} to wake up`
-    : starts.some(x => x.project_id === s.project_id && running(x)) ? 'Starts when the current run in this project ends' : new Date(s.due_at) > Date.now() ? 'Work resumes in about a minute' : 'Starts in a moment'
+    : starts.some(x => x.project_id === s.project_id && running(x)) ? 'Starts when the current run in this project ends' : new Date(s.due_at) > Date.now() ? (merging(s) ? 'Merges in about a minute' : 'Work resumes in about a minute') : 'Starts in a moment'
+  if (s.note && s.state !== 'failed') return s.note + (running(s) ? ' Work goes on.' : '')
   return { sent: `Starting ${s.agent}`, started: `Picked up${by} ${day(s.updated_at)}`, finished: `Picked up${by}, run ended ${day(s.updated_at)}`, failed: s.runner_id && s.agent ? `Failed${by}` : 'Failed to start' }[s.state]
 }
 
@@ -161,6 +163,12 @@ function annotation(i, compact) {
 // A link to someone's own machine does not open on your phone.
 const isLocal = url => /^(localhost|.*\.(localhost|local)|0\.0\.0\.0|127\..*|10\..*|192\.168\..*|172\.(1[6-9]|2\d|3[01])\..*|\[.*\]|[^.]+)$/.test(new URL(url).hostname)
 const linksOf = i => i.links.filter(l => /^https?:\/\//.test(l?.url) && URL.canParse(l.url))
+const approveText = i => i.merge_url ? 'Approve and merge' : 'Approve'
+// Says what the button will do before it is pressed.
+function mergeNote(i) {
+  const [, repo, number] = i.merge_url.match(/github\.com\/(.+)\/pull\/(\d+)$/)
+  return `<p class="meta merge-note">Approving merges <a href="${esc(i.merge_url)}" target="_blank" rel="noopener">pull request ${number} in ${esc(repo)}</a>${computersFor(i.project_id).length ? '. Your computer does it after a minute, then puts it live if it is set up to.' : ', but no computer has this project yet, so it would fail.'}</p>`
+}
 const nothingToSee = i => i.type === 'approve' && !shots[i.shot_path] && !linksOf(i).some(l => !isLocal(l.url))
 
 // Only a to-do has a mark. Approvals and decisions have buttons that say what they do.
@@ -174,7 +182,7 @@ function row(i, inProject) {
   const note = annotation(i, isCompact())
   const why = i.detail && !isCompact()
   const action = i.type === 'decide' ? i.options.length ? choices(i, `data-choose="${i.id}"`) : `<div class="decision-options"><button class="button secondary" data-open="${i.id}">Write your answer</button></div>`
-    : i.type === 'approve' ? `<div class="decision-options">${shot ? `<button class="button" data-approve="${i.id}" aria-label="Approve: ${esc(i.title)}">Approve</button>` : ''}<button class="button secondary" data-open="${i.id}">Review it</button></div>`
+    : i.type === 'approve' ? `<div class="decision-options">${shot ? `<button class="button" data-approve="${i.id}" aria-label="${approveText(i)}: ${esc(i.title)}">${approveText(i)}</button>` : ''}<button class="button secondary" data-open="${i.id}">Review it</button></div>`
     : ''
   return `<article class="work-item${note ? ' has-list-note' : ''}${shot ? ' has-proof' : ''}${chosen ? ' is-selected' : ''}" data-item="${i.id}"${inProject ? ' data-project-context="true"' : ''}>
     ${inProject ? '' : `<p class="list-project">${esc(projectName(i.project_id))}</p>`}
@@ -300,7 +308,7 @@ function closedView() {
   return `${activityHead('closed')}<div class="closed-list">${list.map(i => `<article class="closed-row"><div>
       <span class="meta">${esc(projectName(i.project_id))}</span><button class="text-trigger" data-open="${i.id}"><h2>${esc(i.title)}</h2></button>
       <span class="meta">${OUTCOME[i.outcome]} · ${day(i.resolved_at)}</span>${i.comment ? `<p>${esc(brief(i.comment))}</p>` : ''}${pickup(i)}</div>
-      <button class="button secondary" data-undo="${i.id}">Undo</button></article>`).join('') || '<p class="empty">Nothing closed yet.</p>'}</div>`
+      ${lastStart(i)?.note ? '' : `<button class="button secondary" data-undo="${i.id}">Undo</button>`}</article>`).join('') || '<p class="empty">Nothing closed yet.</p>'}</div>`
 }
 
 async function settings() {
@@ -352,8 +360,8 @@ function itemDetail(i) {
   const links = linksOf(i)
   const label = { approve: 'Comment, needed to send it back', decide: i.options.length ? 'Or write your own' : 'Your decision', do: 'Note, optional' }[i.type]
   const button = ([v, l, first]) => `<button class="button${first ? '' : ' secondary'}" value="${v}">${v === 'approved' ? icon('done') : v === 'sent back' ? icon('sendback') : ''}${l}</button>`
-  const buttons = done ? [['reopen', 'Undo']]
-    : i.type === 'approve' ? [['approved', 'Approve', true], ['sent back', 'Send back']]
+  const buttons = done ? (lastStart(i)?.note ? [] : [['reopen', 'Undo']])
+    : i.type === 'approve' ? [['approved', approveText(i), true], ['sent back', 'Send back']]
     : i.type === 'decide' ? [['decided', 'Save decision', true]]
     : i.type === 'do' ? [['done', 'Mark done', true]]
     : i.state === 'queued' && startable(i) && !starting(i) && !held(i.project_id) ? [['start', 'Start now', true], ['flight', STATE.flight], ['parked', STATE.parked], ['done', 'Done']]
@@ -363,7 +371,7 @@ function itemDetail(i) {
   const figure = i.type !== 'approve' ? '' : `<figure class="dialog-proof">${shot ? `<a href="${esc(shot)}" target="_blank" rel="noopener"><img src="${esc(shot)}" alt="Screenshot for: ${esc(i.title)}"></a>` : `<figcaption>${done ? '' : nothingToSee(i) ? 'The agent has not added anything to look at. Send it back to ask for a screenshot.' : 'No screenshot attached.'}</figcaption>`}</figure>`
   return `<form id="item-form" data-item="${i.id}" data-at="${esc(i.updated_at)}" data-orientation="landscape">
     <header class="dialog-head"><div class="item-meta">${icon(done ? 'done' : i.type === 'feature' ? { flight: 'inFlight' }[i.state] ?? i.state : i.type)}<span>${done ? OUTCOME[i.outcome] : STATE[i.state] ?? KIND[i.type]}</span><span class="slash">/</span><span>${esc(projectName(i.project_id))}</span></div><button type="button" class="close-button" data-close aria-label="Close">${icon('close')}</button></header>
-    <div class="dialog-body"><h2 id="dialog-title" tabindex="-1">${esc(i.title)}</h2><div class="why">${i.detail ? prose(i.detail) : ''}${i.type === 'approve' ? more : ''}</div>${done ? '' : annotation(i)}${figure}${i.type === 'approve' ? '' : more}
+    <div class="dialog-body"><h2 id="dialog-title" tabindex="-1">${esc(i.title)}</h2><div class="why">${i.detail ? prose(i.detail) : ''}${i.type === 'approve' ? more : ''}${i.merge_url && !done ? mergeNote(i) : ''}</div>${done ? '' : annotation(i)}${figure}${i.type === 'approve' ? '' : more}
       ${i.comment ? `<p class="said">You: ${esc(i.comment)}</p>` : ''}${done || i.type === 'feature' ? pickup(i) : ''}${i.state === 'queued' && startable(i) && !starting(i) && held(i.project_id) ? '<p class="meta pickup">Agents are paused, so this cannot start now.</p>' : ''}${i.state === 'queued' && !startable(i) ? '<p class="meta pickup">To start this from here, add an agent for this project in <a href="#settings">Settings</a>.</p>' : ''}
       ${i.options.length && !done ? choices(i, 'value="decided"', true) : ''}
       ${label && !done ? `<label class="field"><span>${label}</span><textarea name="comment" maxlength="4000" aria-describedby="item-error">${esc(drafts[i.id])}</textarea></label>` : ''}
@@ -544,7 +552,7 @@ async function answer(id, value, fromList, option) {
   }
   // Matching updated_at means you never approve something an agent has just changed.
   await change(db.from('items').update(to).eq('id', id).eq('updated_at', i.updated_at).select('id'),
-    value === 'reopen' ? 'Reopened.' : finished ? `${OUTCOME[value]}.${!resumes(i) || value === 'withdrawn' ? '' : held(i.project_id) ? ' Work waits until you resume agents.' : ' Work resumes in about a minute.'}` : `Moved to ${STATE[value].toLowerCase()}.`,
+    value === 'reopen' ? 'Reopened.' : finished ? `${OUTCOME[value]}.${value === 'approved' && i.merge_url && !held(i.project_id) ? ' It merges in about a minute.' : !resumes(i) || value === 'withdrawn' ? '' : held(i.project_id) ? ' Work waits until you resume agents.' : ' Work resumes in about a minute.'}` : `Moved to ${STATE[value].toLowerCase()}.`,
     { undo: finished && id, after, ready })
 }
 

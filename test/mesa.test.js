@@ -3,7 +3,7 @@ import { test, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { execSync, spawn } from 'node:child_process'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createServer } from 'node:http'
@@ -449,10 +449,10 @@ test('a computer comes first, and the cloud steps in when it is asleep', async t
   // The real program: it clones, runs the agent there with the ids, and reports back.
   const repo = join(home, 'alpha-repo')
   execSync(`git init -q -b trunk ${repo}.work && git -C ${repo}.work -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m start && git clone -q --bare ${repo}.work ${repo}`)
-  const start = command => {
-    writeFileSync(join(home, 'config.json'), JSON.stringify({ url: env.API_URL, key: env.PUBLISHABLE_KEY, projects: { alpha: [repo] }, every: 1, check: ['true'], command }))
+  const start = (command, more = {}, vars = {}) => {
+    writeFileSync(join(home, 'config.json'), JSON.stringify({ url: env.API_URL, key: env.PUBLISHABLE_KEY, projects: { alpha: [repo] }, every: 1, check: ['true'], command, ...more }))
     writeFileSync(join(home, 'token'), token)
-    worker = spawn('node', ['computer/mesa-computer.mjs'], { env: { ...process.env, MESA_HOME: home }, stdio: 'ignore' })
+    worker = spawn('node', ['computer/mesa-computer.mjs'], { env: { ...process.env, MESA_HOME: home, ...vars }, stdio: 'ignore' })
   }
   start(['sh', '-c', 'git -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m work; git push origin HEAD:trunk; git push origin HEAD:main; git push origin HEAD && echo "$0"'])
   const real = await answer()
@@ -479,6 +479,51 @@ test('a computer comes first, and the cloud steps in when it is asleep', async t
   await resume()
   assert.notEqual((await until('the second run', async () => { const x = await latest(); return x.state === 'started' && x }, 20)).id, first.id)
   worker.kill()
+
+  // An approval merges the commit the owner looked at, puts it live, and starts an agent only if something was held up.
+  const bin = join(home, 'bin'), sha = 'a'.repeat(40)
+  mkdirSync(bin)
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho "$@" >> ${home}/gh.log\ncase "$*" in *PUT*) echo '{"merged":true}';; *pulls/2) echo '{"head":{"sha":"${'b'.repeat(40)}"},"merged":false}';; *) echo '{"head":{"sha":"${sha}"},"merged":false}';; esac\n`, { mode: 0o755 })
+  const address = 'https://github.com/acme/alpha'
+  const env2 = { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: `url.${repo}.insteadOf`, GIT_CONFIG_VALUE_0: address, PATH: `${bin}:${process.env.PATH}` }
+  start(['sh', '-c', `echo "$0" >> ${home}/agent.log`], { projects: { alpha: [address] }, deploy: { [address]: `git log -1 --format=%s >> ${home}/live.log` } }, env2)
+  const file = name => { try { return readFileSync(join(home, name), 'utf8') } catch { return '' } }
+  const approval = async (number, over = {}) => {
+    const i = await log({ type: 'approve', title: `Look at ${number}`, merge: { pr: `${address}/pull/${number}`, sha }, ...over })
+    assert.ok((await agent.from('items').update({ state: 'done', outcome: 'approved' }).eq('id', i.id)).error)
+    assert.ifError((await owner.from('items').update({ state: 'done', outcome: 'approved' }).eq('id', i.id)).error)
+    assert.ok((await agent.from('items').update({ merge_sha: 'c'.repeat(40) }).eq('id', i.id)).error)
+    return i
+  }
+  const settled = async i => { sql(`update public.starts set due_at = now() where state = 'waiting'`); return until('the merge', async () => { const x = await latest(); return x.items.includes(i.id) && ['finished', 'failed'].includes(x.state) && x }, 20) }
+  sql('delete from public.starts')
+  assert.ifError((await owner.from('projects').update({ resumes: false }).eq('id', 'alpha')).error)
+  const merged = await settled(await approval(1))
+  assert.deepEqual([merged.state, merged.note], ['finished', 'Merged pull request 1. It is live.'])
+  assert.match(file('gh.log'), new RegExp(`-X PUT repos/acme/alpha/pulls/1/merge -f sha=${sha} -f merge_method=squash`))
+  assert.equal(file('live.log'), 'start\n')
+  assert.equal(file('agent.log'), '')
+  await settled(await approval(3, { blocks: 'The launch' }))
+  assert.match(file('agent.log'), /Already done by this computer: Merged pull request 3\. It is live\./)
+  assert.match((await settled(await approval(2))).error, /Pull request 2 changed after you approved it/)
+  assert.match((await settled(await approval(4, { merge: { pr: 'https://github.com/acme/other/pull/4', sha } }))).error, /Nothing was merged: acme\/other is not listed/)
+  assert.doesNotMatch(file('gh.log'), /pulls\/[24]\/merge|acme\/other/)
+  assert.equal(file('live.log'), 'start\nstart\n')
+  // Undo within the minute, and sending back, merge nothing.
+  const oops = await approval(5)
+  assert.equal((await latest()).state, 'waiting')
+  assert.ifError((await owner.from('items').update({ state: 'open', outcome: null }).eq('id', oops.id)).error)
+  assert.ifError((await owner.from('items').update({ state: 'done', outcome: 'sent back', comment: 'Bigger' }).eq('id', oops.id)).error)
+  assert.equal((await owner.from('starts').select().eq('state', 'waiting')).data.length, 0)
+  worker.kill()
+  // Only a computer merges: the cloud never gets it.
+  const { data: spare } = await owner.rpc('add_runner', cloud)
+  await claim({ can: ['beta'], room: false })
+  await approval(6)
+  sql(`update public.starts set due_at = now() - interval '1 hour' where state = 'waiting'`)
+  sql('select private.dispatch()')
+  assert.match((await latest()).error, /No computer has this project/)
+  await owner.rpc('remove_runner', { runner: spare })
 
   // Removing it cuts it off.
   const { data: mini } = await owner.from('runners').select('id').eq('kind', 'computer').single()

@@ -25,7 +25,8 @@ An item nobody has touched for two weeks says how long it has been idle, so you 
 - **Your agents** connect over [MCP](https://modelcontextprotocol.io). Claude, Claude Code, Codex and ChatGPT can connect, and so can any client that supports MCP over HTTP with OAuth.
 - **Only you answer.** The database itself refuses an approval, a decision or a comment that comes from an agent's connection. Agents cannot delete anything: items close and projects archive.
 - **You can stop and undo.** Pause every agent, one agent or one project. The Activity page sums up what agents changed, and each change has an Undo.
-- **Work can resume by itself.** This is optional. When you answer something that held work up, Mesa starts an agent on your computer, or in the cloud when that is asleep. Agents open pull requests and are told never to merge or deploy. [How that works](docs/resume.md).
+- **Work can resume by itself.** This is optional. When you answer something that held work up, Mesa starts an agent on your computer, or in the cloud when that is asleep. Agents open pull requests and are told never to merge or deploy.
+- **An approval can merge.** An agent can attach a pull request to what it asks you to approve. Your own computer then merges the commit you looked at, and can put it live. [How that works](docs/resume.md).
 
 It runs in your own accounts: a [Supabase](https://supabase.com) project for the database, sign-in, screenshots and MCP server, and a static page on [Cloudflare Workers](https://workers.cloudflare.com). There is no shared server, and nobody else can sign up.
 

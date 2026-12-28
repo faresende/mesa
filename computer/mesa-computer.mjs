@@ -21,6 +21,8 @@ const config = {
   command: ['claude', '--permission-mode', 'auto', '--permission-prompts', 'none', '--setting-sources', 'project,local', '--settings', JSON.stringify({
     permissions: { deny: ['gh pr merge *', 'gh api *merge*', 'gh release *', 'git push *main*', 'git push *master*', 'git push *--force*', 'git push *-f *', 'git *--no-verify*', 'git *hooksPath*', '*wrangler* deploy*', '*supabase* db push*', '*supabase* functions deploy*', '*npm publish*'].map(c => `Bash(${c})`) },
   }), '-p'],
+  // What puts a repository live after an approved merge: a shell command per address, run in a fresh clone.
+  deploy: {}, mergeMethod: 'squash',
   every: 15, atOnce: 2, hours: 3,
   ...JSON.parse(readFileSync(join(HOME, 'config.json'), 'utf8')),
 }
@@ -48,6 +50,22 @@ function ready() {
   return able
 }
 
+// Merges what the owner approved and nothing else: only in this project's repositories, and only the commit they looked at.
+function merge({ url, sha }, repos) {
+  const [, repo, number] = url.match(/^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)$/) ?? []
+  const listed = repos.find(r => r.toLowerCase().replace(/\.git$/, '') === `https://github.com/${repo}`.toLowerCase())
+  if (!listed) throw new Error(`Nothing was merged: ${repo ?? url} is not listed for this project on this computer.`)
+  const gh = (...args) => {
+    try { return JSON.parse(execFileSync('gh', ['api', ...args], { encoding: 'utf8', timeout: 60000, stdio: ['ignore', 'pipe', 'pipe'] })) }
+    catch (e) { throw new Error(`Pull request ${number} was not merged: ${String(e.stderr || e.message).trim().slice(0, 200)}`) }
+  }
+  const path = `repos/${repo}/pulls/${number}`, pr = gh(path)
+  // A second try finds it merged, and goes on with what is left.
+  if (pr.head.sha !== sha) throw new Error(`Pull request ${number} changed after you approved it, so it was not merged.`)
+  if (!pr.merged) gh('-X', 'PUT', `${path}/merge`, '-f', `sha=${sha}`, '-f', `merge_method=${config.mergeMethod}`)
+  return { number, listed }
+}
+
 async function report(start, error, token) {
   for (let i = 0; i < 20; i++) {
     try { return await ask('report_start', { start, error }, token) } catch (e) { log(e.message) }
@@ -55,32 +73,52 @@ async function report(start, error, token) {
   }
 }
 
+const tell = (start, note, token) => ask('note_start', { start, note: note.trim() }, token).catch(e => log(e.message))
+
 // Each run gets its own fresh clone, so it never touches a folder you work in.
-async function run({ start, project, items, stop }, token) {
-  let error = null
+async function run({ start, project, items, merges = [], held_up = true, stop }, token) {
+  let error = null, note = ''
   try {
     const dir = join(RUNS, `${project}-${start}`)
     mkdirSync(dir, { recursive: true })
     const out = openSync(join(RUNS, `${project}-${start}.log`), 'a', 0o600)
-    const finish = (command, args, cwd, ms) => new Promise((resolve, reject) => {
-      const p = spawn(command, args, { cwd, stdio: ['ignore', out, out], timeout: ms, signal: stop.signal })
+    const finish = (command, args, cwd, ms, stoppable = true) => new Promise((resolve, reject) => {
+      const p = spawn(command, args, { cwd, stdio: ['ignore', out, out], timeout: ms, ...stoppable && { signal: stop.signal } })
       p.on('error', reject)
       p.on('close', (code, signal) => code === 0 ? resolve() : reject(new Error(signal ? 'ran out of time' : `stopped with code ${code}`)))
     })
     const repos = config.projects[project]
-    for (const url of repos) await finish('git', ['clone', '--quiet', '--', url], dir, 15 * 60e3)
+    for (const m of merges) {
+      const { number, listed } = merge(m, repos)
+      note += `Merged pull request ${number}. `
+      await tell(start, note, token)
+      const live = config.deploy[listed]
+      if (!live) continue
+      // A pause does not cut a deploy in half.
+      const place = join(dir, `deploy-${number}`)
+      rmSync(place, { recursive: true, force: true })
+      await finish('git', ['clone', '--quiet', '--', listed, place], dir, 15 * 60e3, false)
+      try { await finish('sh', ['-c', live], place, 30 * 60e3, false) }
+      catch (e) { throw new Error(`Pull request ${number} is merged, but putting it live failed: it ${e.message}. See ${join(RUNS, `${project}-${start}.log`)}`) }
+      note += 'It is live. '
+      await tell(start, note, token)
+    }
+    if (!held_up) throw null
+    const work = join(dir, 'work')
+    mkdirSync(work)
+    for (const url of repos) await finish('git', ['clone', '--quiet', '--', url], work, 15 * 60e3)
     // Start on a new branch, and refuse any push to the branch that was cloned, however the command is written.
-    for (const name of readdirSync(dir)) {
-      const git = (...args) => execFileSync('git', args, { cwd: join(dir, name), encoding: 'utf8' }).trim()
+    for (const name of readdirSync(work)) {
+      const git = (...args) => execFileSync('git', args, { cwd: join(work, name), encoding: 'utf8' }).trim()
       const base = git('branch', '--show-current')
       git('switch', '--quiet', '-c', `mesa/${project}-${start}`)
-      writeFileSync(join(dir, name, '.git/hooks/pre-push'), `#!/bin/sh\nwhile read -r _ _ ref _; do case "$ref" in ${[...new Set([base, 'main', 'master'])].map(b => `"refs/heads/${b}"`).join('|')}) echo "Mesa: open a pull request instead of pushing to this branch." >&2; exit 1;; esac; done\n`, { mode: 0o755 })
+      writeFileSync(join(work, name, '.git/hooks/pre-push'), `#!/bin/sh\nwhile read -r _ _ ref _; do case "$ref" in ${[...new Set([base, 'main', 'master'])].map(b => `"refs/heads/${b}"`).join('|')}) echo "Mesa: open a pull request instead of pushing to this branch." >&2; exit 1;; esac; done\n`, { mode: 0o755 })
     }
-    const text = `${readFileSync(new URL('prompt.md', import.meta.url), 'utf8')}\nMesa project: ${project}. The owner just answered or started these items: ${items.join(', ')}.`
-    const cwd = repos.length === 1 ? join(dir, readdirSync(dir)[0]) : dir
+    const text = `${readFileSync(new URL('prompt.md', import.meta.url), 'utf8')}\nMesa project: ${project}. The owner just answered or started these items: ${items.join(', ')}.${note && ` Already done by this computer: ${note.trim()}`}`
+    const cwd = repos.length === 1 ? join(work, readdirSync(work)[0]) : work
     await finish(config.command[0], [...config.command.slice(1), text], cwd, config.hours * 3600e3)
-  } catch (e) { error = `The agent ${/^(ran|stopped)/.test(e.message) ? e.message : 'could not run: ' + e.message}` }
-  log(`${project} ${start}: ${error ?? 'finished'}`)
+  } catch (e) { if (e) error = /ull request|^Nothing/.test(e.message) ? e.message : `The agent ${/^(ran|stopped)/.test(e.message) ? e.message : 'could not run: ' + e.message}` }
+  log(`${project} ${start}: ${note}${error ?? 'finished'}`)
   running.delete(start)
   await report(start, error, token)
 }
@@ -89,13 +127,16 @@ async function loop() {
   mkdirSync(RUNS, { recursive: true })
   const token = readFileSync(TOKEN, 'utf8').trim()
   log(`Watching ${Object.keys(config.projects).join(', ')}.`)
+  const own = fileURLToPath(import.meta.url), version = statSync(own).mtimeMs
   for (let last; ; await new Promise(r => setTimeout(r, config.every * 1000))) {
+    // A deploy can update this program. Whatever keeps it running starts the new one.
+    if (!running.size && statSync(own).mtimeMs !== version) { log('Updated, so starting again.'); process.exit(0) }
     try {
       // What the owner paused is stopped here. Mesa keeps it waiting, and gives it out again when they resume.
       if (running.size) for (const id of await ask('paused_starts', { running: [...running.keys()] }, token)) { log(`${id}: paused by the owner`); running.get(id)?.stop.abort() }
       const can = ready() ? Object.keys(config.projects) : []
       const [work] = await ask('claim_start', { can, running: [...running.keys()], room: running.size < config.atOnce }, token)
-      if (work) { work.stop = new AbortController(); running.set(work.start, work); log(`${work.project} ${work.start}: started for ${work.items}`); run(work, token) }
+      if (work) { work.stop = new AbortController(); running.set(work.start, work); log(`${work.project} ${work.start}: started for items ${work.items}`); run(work, token) }
       for (const f of readdirSync(RUNS)) if (Date.now() - statSync(join(RUNS, f)).mtimeMs > KEEP_DAYS * 864e5) rmSync(join(RUNS, f), { recursive: true })
       last = null
     } catch (e) { if (last !== e.message) log(last = e.message) }
