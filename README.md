@@ -21,7 +21,7 @@ An item nobody has touched for two weeks says how long it has been idle, so you 
 
 ## How it works
 
-- **You** use a web page. It works on a phone, can be added to the home screen, and has light and dark modes.
+- **You** use a web page. It works on a phone, can be added to the home screen, refreshes when you pull down, and has light and dark modes.
 - **Your agents** connect over [MCP](https://modelcontextprotocol.io). Claude, Claude Code, Codex and ChatGPT can connect, and so can any client that supports MCP over HTTP with OAuth.
 - **Only you answer.** The database itself refuses an approval, a decision or a comment that comes from an agent's connection. Agents cannot delete anything: items close and projects archive.
 - **It can notify you.** Turn it on in Settings, once per device. Mesa then tells you when an agent needs an approval, a decision or something that holds work up, and when a merge you approved is done or failed. On an iPhone or iPad this works from the home screen icon, with iOS 16.4 or later.

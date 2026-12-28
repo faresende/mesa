@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { icon } from './icons.js'
+import { pullToRefresh } from './pull.js'
 import { jump, refreshSections } from './sections.js'
 import { viewport } from './viewport.js'
 
@@ -564,11 +565,13 @@ async function openLinked() {
   else say('That item is no longer here.')
 }
 async function refresh() {
+  let loaded = true
   try {
     if ((await db.auth.getSession()).data.session && !authorizationId()) await load()
-  } catch (e) { say(`Could not load the latest: ${e.message}`) }
+  } catch (e) { loaded = false; say(`Could not load the latest: ${e.message}`) }
   await draw()
   await openLinked()
+  return loaded
 }
 
 // Runs one change, then shows what the database now holds.
@@ -754,8 +757,16 @@ addEventListener('hashchange', async e => {
   scrollTo(0, 0)
 })
 navigator.serviceWorker?.addEventListener('message', e => { location.hash = e.data.path })
-document.addEventListener('visibilitychange', () => {
-  const typing = [...main.querySelectorAll('form[data-form] input')].some(x => x.value)
-  if (!document.hidden && !typing) refresh()
+const typing = () => [...main.querySelectorAll('form[data-form] input')].some(x => x.value)
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !typing()) refresh() })
+pullToRefresh({
+  allowed: () => root.dataset.route !== 'signin' && !typing(),
+  still: reduced,
+  async refresh() {
+    const known = new Set(items.map(i => i.id))
+    if (!await refresh()) return ''
+    const fresh = items.filter(i => i.state !== 'done' && !known.has(i.id)).length
+    return fresh ? `${fresh} new` : 'Up to date'
+  },
 })
 refresh()
