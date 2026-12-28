@@ -4,6 +4,7 @@ When you answer an item that says what it holds up, Mesa can start an agent to c
 
 - Mesa waits a minute. Undo before the start cancels it.
 - **Start now** on a queued feature starts an agent on it at once. It works for every project an agent can pick up, also when the project is not switched on. Until an agent takes it, moving the feature to Parked or Done cancels it.
+- **Hand to an agent** on a to-do starts one with the note you wrote, after the usual minute. The to-do moves to the queue with your note on it. Until an agent has it, or if the agent fails, **Take it back** puts it on your list again. If the agent cannot finish, it logs a new to-do that says what is left.
 - Several answers in one project start one agent. Each new answer restarts the minute.
 - Your computer comes first. The cloud takes over when the computer has not been heard from for two minutes, when its agent is signed out, when it has no folder list for the project, or when it is awake but has not taken the work within two minutes.
 - Without a cloud agent, the work waits until the computer is back.
@@ -13,7 +14,7 @@ When you answer an item that says what it holds up, Mesa can start an agent to c
 - An assistant closing its own item never starts anything. Neither does an item that holds nothing up.
 - "Picked up" and "run ended" say that an agent ran, not that the work is right. What it did shows up as changes to the project's items.
 
-Both kinds of agent follow [the same instructions](../computer/prompt.md): only continue what was planned, open a pull request, and never merge, deploy, send, spend or delete.
+Both kinds of agent follow [the same instructions](../computer/prompt.md): only continue what was planned, open a pull request, and never merge, deploy, send, spend or delete. The one exception is a to-do you handed over with a note that asks to deploy it. The program lifts its refusal of deploy commands for that run only. This needs the deploy tool to be signed in on that computer, and it does not apply to a `command` of your own in the config file.
 
 ## Approve and merge
 
@@ -22,7 +23,7 @@ An agent can attach one pull request, at one commit, to an item you are asked to
 - Mesa waits a minute, and Undo cancels it. After that your computer merges the pull request with your `gh` sign-in. The cloud never merges.
 - It works for every project in the computer's config file, also when the project is not switched on. Only the repositories listed there can be merged.
 - If anything was pushed after the commit you looked at, nothing is merged and the item says so. GitHub's own rules, such as required checks, still apply.
-- Agents still cannot merge or approve. The computer's program does the merge, before any agent starts.
+- Agents still cannot merge or approve. The computer's program does the merge.
 - To put a repository live after a merge, add a command for it under `deploy` in the config file. It runs in a fresh clone of the default branch, and only for merges you approved in Mesa:
 
 ```json
@@ -32,6 +33,7 @@ An agent can attach one pull request, at one commit, to an item you are asked to
 ```
 
 - The item then says "Merged pull request 12. It is live.", or what went wrong. Trying again does not merge twice.
+- A merge does not wait for running agents. Merges in one project go one at a time.
 - If the item also held something up, an agent carries on after that.
 - For Mesa itself, `computer/deploy-mesa.sh` updates the database, the function and the page. Its first lines say what it needs.
 
@@ -56,7 +58,7 @@ How it works, and what it can reach:
 - Its token can take a start and report on it. It cannot read or change items. Remove the computer in Settings to cut it off.
 - Each run gets fresh clones in `~/.config/mesa/runs`, never a folder you work in. They are deleted after 14 days, with their logs.
 - Only the repositories in your config file are cloned. What an item or a project says cannot add one.
-- Claude runs in auto mode as you, without your personal settings. Each run starts on its own branch, and a Git hook refuses pushes to the default branch. For agents, merging, deploying and publishing are refused by rules as well as by the instructions. The rules match how commands are written, so also protect your default branches on GitHub.
+- Claude runs in auto mode as you, without your personal settings. Each run starts on its own branch, and a Git hook refuses pushes to the default branch. For agents, merging, deploying and publishing are refused by rules as well as by the instructions, except deploying what you handed over with a note. The rules match how commands are written, so also protect your default branches on GitHub.
 - At most two runs at once, three hours each. Change `atOnce`, `hours`, `command` or `check` in the config file. Another agent works if it takes the prompt as its last argument and can reach Mesa.
 - `~/.config/mesa/log.txt` says what it did. `node computer/mesa-computer.mjs remove` stops it.
 

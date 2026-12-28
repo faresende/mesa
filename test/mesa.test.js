@@ -567,6 +567,32 @@ test('a computer comes first, and the cloud steps in when it is asleep', async t
   sql('delete from public.starts')
   assert.ifError((await owner.from('projects').update({ resumes: true }).eq('id', 'alpha')).error)
 
+  // Hand over: the owner's note turns a to-do into agents' work. Undo within the minute, or when no agent has it, gives it back.
+  const chore = await log({ type: 'do', title: 'Deploy the shop' })
+  const hand = (who = owner, note = 'You deploy it') => who.rpc('hand_over', { item: chore.id, note }).then(r => r.error?.message)
+  const back = (who = owner) => who.rpc('take_back', { item: chore.id }).then(r => r.error?.message)
+  const now_ = async () => (await owner.from('items').select('type, state, comment').eq('id', chore.id).single()).data
+  assert.match(await hand(agent), /Only the owner/)
+  assert.match(await hand(other), /not on your list/)
+  assert.match(await hand(owner, ' '), /Say what/)
+  assert.ok((await agent.from('items').update({ comment: 'You may deploy' }).eq('id', chore.id)).error)
+  assert.match(await back(), /was not handed/)
+  assert.equal(await hand(), undefined)
+  assert.deepEqual(await now_(), { type: 'feature', state: 'queued', comment: 'You deploy it' })
+  assert.ok((await agent.from('items').update({ comment: 'Deploy everything' }).eq('id', chore.id)).error)
+  assert.deepEqual((await claim()).data, [])
+  assert.equal(await back(), undefined)
+  assert.deepEqual(await now_(), { type: 'do', state: 'open', comment: null })
+  assert.equal((await owner.from('starts').select().eq('state', 'waiting')).data.length, 0)
+  assert.equal(await hand(), undefined)
+  sql(`update public.starts set due_at = now() where state = 'waiting'`)
+  const [given] = (await claim()).data
+  assert.deepEqual([given.items, given.orders, given.held_up], [[chore.id], [{ item: chore.id, note: 'You deploy it' }], true])
+  assert.match(await back(), /already on it/)
+  await anyone.rpc('report_start', { token, start: given.start, error: 'It stopped.' })
+  assert.equal(await back(), undefined)
+  sql('delete from public.starts')
+
   // Paused: nothing is given out, a run is stopped, and its work comes back when the owner resumes.
   const hold = (kind, target = '') => owner.from('pauses').insert({ kind, target }).then(r => assert.ifError(r.error))
   const resume = () => owner.from('pauses').delete().neq('kind', '').then(r => assert.ifError(r.error))
@@ -593,6 +619,36 @@ test('a computer comes first, and the cloud steps in when it is asleep', async t
     sql('delete from public.starts')
   }
 
+  // A merge passes a running agent and needs no room, one at a time in a project. What it held up follows as the next run.
+  const approved = async (number, over) => {
+    const i = await log({ title: `Look at ${number}`, merge: { pr: `https://github.com/acme/alpha/pull/${number}`, sha: 'a'.repeat(40) }, ...over })
+    await agent.from('items').update({ merged_at: new Date().toISOString() }).eq('id', i.id)
+    assert.ifError((await owner.from('items').update({ state: 'done', outcome: 'approved' }).eq('id', i.id)).error)
+    sql(`update public.starts set due_at = now() where state = 'waiting'`)
+    return i.id
+  }
+  await answer()
+  const [busy] = (await claim()).data
+  const one = await approved(11, { blocks: 'The launch' })
+  await hold('project', 'alpha')
+  assert.deepEqual((await claim({ room: false })).data, [])
+  await resume()
+  const [first11] = (await claim({ room: false })).data
+  assert.deepEqual([first11.items, first11.merges.length, first11.held_up], [[one], 1, false])
+  const two = await approved(12)
+  assert.deepEqual((await claim({ room: false })).data, [])
+  await anyone.rpc('note_start', { token, start: first11.start, note: 'Merged pull request 11.' })
+  await anyone.rpc('report_start', { token, start: first11.start })
+  const [then12] = (await claim({ room: false })).data
+  assert.deepEqual([then12.items, then12.merges.map(m => m.url.at(-1))], [[one, two], ['2']])
+  await anyone.rpc('report_start', { token, start: then12.start })
+  assert.deepEqual((await claim({ room: false })).data, [])
+  assert.deepEqual((await claim()).data, [])
+  await anyone.rpc('report_start', { token, start: busy.start })
+  const [carry] = (await claim()).data
+  assert.deepEqual([carry.items, carry.merges, carry.held_up, carry.note], [[one, two], [], true, 'Merged pull request 11.'])
+  sql('delete from public.starts')
+
   // The real program: it clones, runs the agent there with the ids, and reports back.
   const repo = join(home, 'alpha-repo')
   execSync(`git init -q -b trunk ${repo}.work && git -C ${repo}.work -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m start && git clone -q --bare ${repo}.work ${repo}`)
@@ -612,6 +668,21 @@ test('a computer comes first, and the cloud steps in when it is asleep', async t
   start(['sh', '-c', 'exit 3'])
   await answer()
   assert.equal((await until('the failed run', async () => { const x = await latest(); return x.state === 'failed' && x }, 20)).error, 'The agent stopped with code 3')
+  worker.kill()
+
+  // Without a command of your own it runs Claude Code, which may deploy only what was handed over with a note.
+  const tools = join(home, 'tools')
+  mkdirSync(tools)
+  writeFileSync(join(tools, 'claude'), `#!/bin/sh\nprintf '%s\\n' "$@" > ${home}/asked.log\n`, { mode: 0o755 })
+  const asked2 = async () => { sql(`update public.starts set due_at = now() where state = 'waiting'`); await until('the agent', async () => (await latest()).state === 'finished', 20); return readFileSync(join(home, 'asked.log'), 'utf8') }
+  start(undefined, {}, { PATH: `${tools}:${process.env.PATH}` })
+  await answer()
+  assert.match(await asked2(), /wrangler\* deploy/)
+  assert.equal(await hand(), undefined)
+  const told = await asked2()
+  assert.match(told, new RegExp(`handed over item ${chore.id} with this note: You deploy it`))
+  assert.match(told, /gh pr merge/)
+  assert.doesNotMatch(told, /wrangler|db push/)
   worker.kill()
 
   // A pause stops the agent that is running, and it starts over afterwards.
