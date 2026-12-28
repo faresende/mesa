@@ -14,7 +14,7 @@ When several agents work on several projects, what they need from you ends up bu
 |---|---|
 | **To do** | Something only you can do, with numbered steps and commands you can copy |
 | **To approve** | Something to look at, with a screenshot. You approve it or send it back with a comment |
-| **Decision** | An open question, with the options and what the agent recommends |
+| **Decision** | An open question, with answers you can tap, one of them recommended |
 | **Feature** | Work for agents: queued, in flight or parked. It never counts as needing you |
 
 Each project also has a short status, so you can see where everything stands.
@@ -24,6 +24,7 @@ Each project also has a short status, so you can see where everything stands.
 - **You** use a web page. It works on a phone, can be added to the home screen, and has light and dark modes.
 - **Your agents** connect over [MCP](https://modelcontextprotocol.io). Claude, Claude Code, Codex and ChatGPT can connect, and so can any client that supports MCP over HTTP with OAuth.
 - **Only you answer.** The database itself refuses an approval, a decision or a comment that comes from an agent's connection. Agents cannot delete anything: items close and projects archive.
+- **You can stop and undo.** Pause every agent, one agent or one project. The Activity page sums up what agents changed, and each change has an Undo.
 - **Work can resume by itself.** This is optional. When you answer something that held work up, Mesa starts an agent on your computer, or in the cloud when that is asleep. Agents open pull requests and are told never to merge or deploy. [How that works](docs/resume.md).
 
 It runs in your own accounts: a [Supabase](https://supabase.com) project for the database, sign-in, screenshots and MCP server, and a static page on [Cloudflare Workers](https://workers.cloudflare.com). There is no shared server, and nobody else can sign up.

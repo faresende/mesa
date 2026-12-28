@@ -56,14 +56,14 @@ async function report(start, error, token) {
 }
 
 // Each run gets its own fresh clone, so it never touches a folder you work in.
-async function run({ start, project, items }, token) {
+async function run({ start, project, items, stop }, token) {
   let error = null
   try {
     const dir = join(RUNS, `${project}-${start}`)
     mkdirSync(dir, { recursive: true })
     const out = openSync(join(RUNS, `${project}-${start}.log`), 'a', 0o600)
     const finish = (command, args, cwd, ms) => new Promise((resolve, reject) => {
-      const p = spawn(command, args, { cwd, stdio: ['ignore', out, out], timeout: ms })
+      const p = spawn(command, args, { cwd, stdio: ['ignore', out, out], timeout: ms, signal: stop.signal })
       p.on('error', reject)
       p.on('close', (code, signal) => code === 0 ? resolve() : reject(new Error(signal ? 'ran out of time' : `stopped with code ${code}`)))
     })
@@ -91,9 +91,11 @@ async function loop() {
   log(`Watching ${Object.keys(config.projects).join(', ')}.`)
   for (let last; ; await new Promise(r => setTimeout(r, config.every * 1000))) {
     try {
+      // What the owner paused is stopped here. Mesa keeps it waiting, and gives it out again when they resume.
+      if (running.size) for (const id of await ask('paused_starts', { running: [...running.keys()] }, token)) { log(`${id}: paused by the owner`); running.get(id)?.stop.abort() }
       const can = ready() ? Object.keys(config.projects) : []
       const [work] = await ask('claim_start', { can, running: [...running.keys()], room: running.size < config.atOnce }, token)
-      if (work) { running.set(work.start, work); log(`${work.project} ${work.start}: started for ${work.items}`); run(work, token) }
+      if (work) { work.stop = new AbortController(); running.set(work.start, work); log(`${work.project} ${work.start}: started for ${work.items}`); run(work, token) }
       for (const f of readdirSync(RUNS)) if (Date.now() - statSync(join(RUNS, f)).mtimeMs > KEEP_DAYS * 864e5) rmSync(join(RUNS, f), { recursive: true })
       last = null
     } catch (e) { if (last !== e.message) log(last = e.message) }
