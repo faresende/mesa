@@ -85,6 +85,8 @@ test('logging the same ref twice keeps one item', async () => {
   const b = await log({ ref: 'pr-1', title: 'Second' })
   assert.equal(a.id, b.id)
   assert.equal(b.title, 'Second')
+  const again = await log({ ref: 'pr-1', title: 'Second' })
+  assert.equal(again.updated_at, b.updated_at)
 })
 
 test('an agent cannot answer for the owner', async () => {
@@ -153,6 +155,93 @@ test('an agent cannot take over the owner account', async () => {
   const headers = { apikey: env.PUBLISHABLE_KEY, authorization: `Bearer ${agentToken}`, 'content-type': 'application/json' }
   const change = await fetch(`${env.API_URL}/auth/v1/user`, { method: 'PUT', headers, body: JSON.stringify({ password: randomUUID() }) })
   assert.ok(change.status >= 400, `changing the password answered ${change.status}`)
+})
+
+test('a decision offers answers to tap', async () => {
+  const ask = (options, over) => log({ type: 'decide', title: 'What goes first?', options, ...over })
+  const two = [{ label: 'Orders', note: 'Two shops wait for it', recommended: true }, { label: 'Photos' }]
+  const item = await ask(two)
+  assert.deepEqual(item.options, two)
+  for (const bad of [[two[0]], [two[0], { label: 'orders' }], [two[0], { label: 'Photos', recommended: true }], [two[0], { label: 'Other' }]]) {
+    await assert.rejects(ask(bad), JSON.stringify(bad))
+  }
+  await assert.rejects(ask(two, { type: 'do' }))
+  assert.deepEqual((await call('update_item', { id: item.id, options: [] }))[0].options, [])
+})
+
+test('the owner sees what agents changed, and can undo it', async () => {
+  const activity = async (who = owner) => { const r = await who.rpc('activity'); assert.ifError(r.error); return r.data }
+  const of = async id => (await activity()).filter(c => c.item_id === id)
+  const undo = (id, who = owner) => who.rpc('undo_change', { change: id }).then(r => r.error?.message)
+  const read = async id => (await owner.from('items').select().eq('id', id).single()).data
+  const agent = createClient(env.API_URL, env.PUBLISHABLE_KEY, { accessToken: async () => agentToken })
+  assert.ok((await agent.rpc('activity')).error)
+  assert.deepEqual((await agent.from('changes').select()).data, [])
+  assert.deepEqual(await activity(other), [])
+
+  // What the owner adds is not logged. Everything one agent does to an item becomes one line.
+  const mine = await owner.from('items').insert({ project_id: 'alpha', type: 'feature', state: 'queued', title: 'Orders', detail: 'Old', steps: ['One'] }).select().single()
+  assert.ifError(mine.error)
+  const id = mine.data.id
+  assert.deepEqual(await of(id), [])
+  await call('update_item', { id, state: 'flight', detail: 'New' })
+  await call('update_item', { id, steps: ['One', 'Two'], outcome: 'done' })
+  let [line, ...more] = await of(id)
+  assert.deepEqual(more, [])
+  assert.deepEqual([line.agent, line.added, line.undoable, line.after.outcome], ['Test agent', false, true, 'done'])
+  assert.match(await undo(line.id, agent), /Only the owner/)
+  assert.match(await undo(line.id, other), /already undone/)
+  assert.equal(await undo(line.id), undefined)
+  const back = await read(id)
+  assert.deepEqual([back.state, back.outcome, back.detail, back.steps], ['queued', null, 'Old', ['One']])
+  assert.match(await undo(line.id), /already undone/)
+
+  // Changing something and changing it back leaves no line.
+  await call('update_item', { id, state: 'flight' })
+  await call('update_item', { id, state: 'queued' })
+  assert.equal((await of(id)).length, 1)
+
+  // It never overwrites what came after, and an undone addition is withdrawn.
+  await call('update_item', { id, title: 'Weekly orders' })
+  await owner.from('items').update({ title: 'Daily orders' }).eq('id', id)
+  line = (await of(id))[0]
+  assert.equal(line.undoable, false)
+  assert.match(await undo(line.id), /changed again/)
+  const added = await log({ type: 'do' })
+  line = (await of(added.id))[0]
+  assert.deepEqual([line.added, line.undoable], [true, true])
+  assert.equal(await undo(line.id), undefined)
+  assert.equal((await read(added.id)).outcome, 'withdrawn')
+
+  await call('set_project', { project: 'alpha', stand: 'Something else.' })
+  const status = (await activity()).find(c => c.project_id === 'alpha' && c.after.stand === 'Something else.')
+  if (!status.added) assert.equal(await undo(status.id), undefined)
+})
+
+test('paused agents can read and change nothing', async () => {
+  const agent = createClient(env.API_URL, env.PUBLISHABLE_KEY, { accessToken: async () => agentToken })
+  await call('set_project', { project: 'gamma', name: 'Gamma' })
+  const item = await log({ type: 'feature' })
+  const change = (over = {}) => call('update_item', { id: item.id, detail: randomUUID(), ...over })
+  const pause = (kind, target = '', who = owner) => who.from('pauses').insert({ kind, target }).select()
+  const resume = (kind, target = '', who = owner) => who.from('pauses').delete().match({ kind, target }).select()
+  const client = JSON.parse(Buffer.from(agentToken.split('.')[1], 'base64url')).client_id
+  assert.ok((await pause('all', '', agent)).error)
+  for (const [kind, target] of [['all', ''], ['client', client], ['project', 'alpha']]) {
+    assert.ifError((await pause(kind, target)).error)
+    await assert.rejects(change(), /owner paused agents/, kind)
+    await assert.rejects(log(), /owner paused agents/, kind)
+    await assert.rejects(call('set_project', { project: 'alpha', stand: 'x' }), /owner paused agents/, kind)
+    await assert.rejects(call('attach_screenshot', { id: item.id }), /owner paused agents/, kind)
+    assert.ok((await call('list_items', { project: 'alpha' })).length)
+    assert.deepEqual((await resume(kind, target, agent)).data, [])
+    assert.ifError((await owner.from('items').update({ detail: 'Mine' }).eq('id', item.id)).error)
+    if (kind === 'project') await log({ project: 'gamma' })
+    assert.equal((await resume(kind, target)).data.length, 1)
+    await change()
+  }
+  assert.ifError((await pause('client', randomUUID())).error)
+  await change()
 })
 
 // A stand-in for the agent's address. The database calls it from inside Docker.
@@ -331,6 +420,32 @@ test('a computer comes first, and the cloud steps in when it is asleep', async t
   sql('delete from public.starts')
   assert.ifError((await owner.from('projects').update({ resumes: true }).eq('id', 'alpha')).error)
 
+  // Paused: nothing is given out, a run is stopped, and its work comes back when the owner resumes.
+  const hold = (kind, target = '') => owner.from('pauses').insert({ kind, target }).then(r => assert.ifError(r.error))
+  const resume = () => owner.from('pauses').delete().neq('kind', '').then(r => assert.ifError(r.error))
+  const stopped = (over = {}) => anyone.rpc('paused_starts', { token, running: [], ...over })
+  const { data: me } = await owner.from('runners').select('id').eq('kind', 'computer').single()
+  assert.ok((await stopped({ token: 'mesa_wrong' })).error)
+  for (const [kind, target] of [['all'], ['project', 'alpha'], ['runner', String(me.id)]]) {
+    const held = await answer()
+    await hold(kind, target)
+    assert.deepEqual((await claim()).data, [], kind)
+    sql(`update public.starts set due_at = now() - interval '1 hour'`)
+    sql('select private.dispatch()')
+    assert.equal((await latest()).state, 'waiting', kind)
+    if (kind !== 'runner') assert.match(await now(), /You paused agents here/)
+    await resume()
+    const [run] = (await claim()).data
+    assert.deepEqual(run.items, [held])
+    assert.deepEqual((await stopped({ running: [run.start] })).data, [])
+    await hold(kind, target)
+    assert.deepEqual((await stopped({ running: [run.start] })).data, [run.start])
+    const again = await latest()
+    assert.deepEqual([again.state, again.items], ['waiting', [held]])
+    await resume()
+    sql('delete from public.starts')
+  }
+
   // The real program: it clones, runs the agent there with the ids, and reports back.
   const repo = join(home, 'alpha-repo')
   execSync(`git init -q -b trunk ${repo}.work && git -C ${repo}.work -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m start && git clone -q --bare ${repo}.work ${repo}`)
@@ -350,6 +465,19 @@ test('a computer comes first, and the cloud steps in when it is asleep', async t
   start(['sh', '-c', 'exit 3'])
   await answer()
   assert.equal((await until('the failed run', async () => { const x = await latest(); return x.state === 'failed' && x }, 20)).error, 'The agent stopped with code 3')
+  worker.kill()
+
+  // A pause stops the agent that is running, and it starts over afterwards.
+  start(['sh', '-c', 'echo begun; exec sleep 60'])
+  await answer()
+  const first = await until('the long run', async () => { const x = await latest(); return x.state === 'started' && x }, 20)
+  const begun = async () => /begun/.test(readFileSync(join(home, 'runs', `alpha-${first.id}.log`), 'utf8'))
+  await until('the agent', begun, 20)
+  await hold('all')
+  await until('the stop', async () => (await latest()).state === 'waiting', 20)
+  await until('the agent to end', () => { try { execSync('pgrep -f "^sleep 60$"'); return false } catch { return true } }, 10)
+  await resume()
+  assert.notEqual((await until('the second run', async () => { const x = await latest(); return x.state === 'started' && x }, 20)).id, first.id)
   worker.kill()
 
   // Removing it cuts it off.

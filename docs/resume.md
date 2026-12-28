@@ -15,6 +15,13 @@ When you answer an item that says what it holds up, Mesa can start an agent to c
 
 Both kinds of agent follow [the same instructions](../computer/prompt.md): only continue what was planned, open a pull request, and never merge, deploy, send, spend or delete.
 
+## Pause
+
+- **Pause all agents** is on the Activity page and in Settings. You can also pause one assistant, one computer or one cloud agent in Settings, and all agents in one project on the project's page.
+- While they are paused, agents can read Mesa but cannot change it, and nothing starts. What you answer in the meantime waits, and starts when you resume.
+- A run on your computer is stopped within about 15 seconds. It starts over from the beginning when you resume. Commits it had not pushed stay in its folder in `~/.config/mesa/runs`.
+- Mesa cannot stop a session it does not run, in the cloud or in an app you have open. It only refuses its changes.
+
 ## On your computer
 
 You need Node 22 or later, Git, and Claude Code signed in, with Mesa connected.
