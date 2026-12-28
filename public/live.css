@@ -172,3 +172,4 @@ code{font-family:var(--mono);font-size:.82em;overflow-wrap:anywhere}
 .dialog-body>.idle{margin-top:var(--s3);font-size:var(--size-note)}
 .agent-row .meta{display:block}
 .merge-note{margin-top:var(--s3)}
+.unserved .meta{color:var(--accent-text)}

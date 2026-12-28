@@ -46,7 +46,7 @@ An agent can attach one pull request, at one commit, to an item you are asked to
 
 You need Node 22 or later, Git, and Claude Code signed in, with Mesa connected. To merge on approval, you also need [`gh`](https://cli.github.com) signed in.
 
-1. Copy `computer/config.example.json` to `~/.config/mesa/config.json`. Fill in your Mesa address and publishable key, and list each project with the repositories to clone.
+1. Copy `computer/config.example.json` to `~/.config/mesa/config.json`. Fill in your Mesa address and publishable key, and list each project with the repositories to clone. A project that is not on this list never starts, even when it is switched on in Mesa. Settings says so under its name.
 2. In Mesa, open Settings, add the computer under **Resume work by itself**, and copy its token.
 3. On the computer, run `node computer/mesa-computer.mjs setup` and paste the token. On macOS it then starts at every login. Elsewhere, keep `node computer/mesa-computer.mjs` running with your own service manager.
 
