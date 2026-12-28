@@ -209,3 +209,12 @@ code{font-family:var(--mono);font-size:.82em;overflow-wrap:anywhere}
 .deferred summary::after{content:'';width:8px;height:8px;border:solid var(--muted);border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
 .deferred[open] summary::after{transform:translateY(2px) rotate(225deg)}
 .deferred .text-link{text-decoration:none;min-height:24px;font-weight:550}
+
+/* What sort of work: one line that scrolls sideways, and a choice inside an open item. */
+.categories{display:flex;gap:var(--s6);width:var(--text-width);max-width:100%;overflow-x:auto;scrollbar-width:none;white-space:nowrap}
+.categories::-webkit-scrollbar{display:none}
+:root[data-duo-layout] .categories{gap:var(--s4)}
+.categories button{flex:none;min-height:44px;padding:0;border:0;background:transparent;color:var(--muted);font-size:var(--size-label);line-height:var(--line-label);cursor:pointer}
+.categories [aria-pressed=true]{color:var(--accent-text);text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:8px}
+.pick{display:flex;align-items:center;gap:var(--s3);margin-top:var(--s3);color:var(--muted);font-size:var(--size-note);line-height:var(--line-note)}
+.pick select{min-height:44px;border:0;background:var(--bg);color:var(--ink);font-size:var(--size-body)}

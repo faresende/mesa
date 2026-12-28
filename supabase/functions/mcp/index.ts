@@ -6,7 +6,7 @@ import { z } from 'npm:zod@4.6.7'
 const INSTRUCTIONS = `Mesa holds the owner's projects: the feature backlog agents build, and separately what only the owner can act on.
 Item types: "do" (an action for the owner, with numbered steps), "approve" (something to look at, always with a screenshot, or a preview link that opens on any phone), "decide" (an open call with no clock), "feature" (work agents build).
 Start by calling list_items for the project. Before you finish, log what you left unfinished, anything you need from the owner, and the project's new status.
-Give every item a ref that would be the same next time (pr-359, issue-80), so logging it again updates it instead of adding a duplicate.
+Give every item a category, and a ref that would be the same next time (pr-359, issue-80), so logging it again updates it instead of adding a duplicate.
 Set blocks on anything that holds work up: the owner's answer can start an agent to carry on, and that agent has only what the items say, so describe the next step in the held up feature.
 When a pull request is ready, log an approve item with merge set: approving it merges that commit, so the owner is not asked twice.
 Only the owner approves, sends back or decides. Withdraw an ask that no longer applies.
@@ -25,6 +25,7 @@ const UNSEEN = 'The owner has nothing to look at yet. Call attach_screenshot for
 const id = z.number().int().positive()
 const project = z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/).describe('Project id, such as garden')
 const fields = {
+  category: z.enum(['bug', 'new', 'improvement', 'upkeep']).nullable().describe('bug: something works wrong. new: something it could not do before. improvement: something it does already, made better. upkeep: accounts, keys, updates and other chores'),
   title: z.string().min(1).max(200).describe('For do, approve and decide, start with what the owner has to do'),
   detail: z.string().max(4000).describe('Why it matters and what changed, in plain words'),
   steps: z.array(z.string().max(2000)).max(20).describe('For type do: one action per step. Put each command the owner has to run in its own ``` fence, so it gets a copy button, and say where to run it'),
@@ -41,7 +42,7 @@ const fields = {
   }).nullable().describe('For type approve: the pull request the owner\'s computer merges when they approve. Say in detail what goes live with it. After a new push, send the new commit: another one is not merged'),
   due: z.iso.date().nullable().describe('YYYY-MM-DD, only for a real deadline'),
 }
-const COLUMNS = 'id, project_id, type, state, title, detail, steps, links, options, shot_path, blocks, merge_url, merge_sha, due, deferred_until, ref, logged_by, outcome, comment, updated_at, resolved_at'
+const COLUMNS = 'id, project_id, type, category, state, title, detail, steps, links, options, shot_path, blocks, merge_url, merge_sha, due, deferred_until, ref, logged_by, outcome, comment, updated_at, resolved_at'
 
 const row = ({ merge, ...rest }: { merge?: { pr: string; sha: string } | null; [key: string]: unknown }) =>
   merge === undefined ? rest : { ...rest, merge_url: merge?.pr ?? null, merge_sha: merge?.sha ?? null }
@@ -107,7 +108,7 @@ Deno.serve(pipeline(
       inputSchema: z.object({
         project,
         type: z.enum(['do', 'approve', 'decide', 'feature']),
-        ...z.object(fields).partial({ detail: true, steps: true, links: true, options: true, blocks: true, merge: true, due: true }).shape,
+        ...z.object(fields).partial({ category: true, detail: true, steps: true, links: true, options: true, blocks: true, merge: true, due: true }).shape,
         state: z.enum(['queued', 'flight', 'parked']).default('queued').describe('For type feature only: flight means being worked on now'),
         ref: z.string().min(1).max(80).describe('A stable name for this item, such as pr-359 or issue-80'),
         logged_by: z.string().max(80).describe('Which assistant or tool is logging this, such as Claude Code'),
