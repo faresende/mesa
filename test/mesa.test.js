@@ -407,7 +407,7 @@ test('answering what holds work up starts one cloud agent per project', async t 
   const setup = { name: 'Cloud', url: 'https://example.com/fire', token: 'test-token-123' }
   assert.ok((await agent.rpc('add_runner', setup)).error)
   assert.ok((await owner.rpc('add_runner', { ...setup, url: 'http://example.com' })).error)
-  const secrets = sql('select count(*) from vault.secrets')
+  const secrets = sql('select count(*) from vault.secrets s where not exists (select from private.push_keys k where k.secret_id = s.id)')
   const runner = await owner.rpc('add_runner', setup)
   assert.ifError(runner.error)
   assert.ok((await agent.from('projects').update({ resumes: true }).eq('id', 'alpha')).error)
@@ -454,7 +454,7 @@ test('answering what holds work up starts one cloud agent per project', async t 
   assert.ok((await owner.rpc('retry_start', { start: s.id })).error)
 
   assert.ifError((await owner.rpc('remove_runner', { runner: runner.data })).error)
-  assert.equal(sql('select count(*) from vault.secrets'), secrets)
+  assert.equal(sql('select count(*) from vault.secrets s where not exists (select from private.push_keys k where k.secret_id = s.id)'), secrets)
 })
 
 test('a computer comes first, and the cloud steps in when it is asleep', async t => {
