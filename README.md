@@ -4,7 +4,7 @@
 
 Mesa is a small project tracker for one person who works with AI agents. You open a page on your phone or computer. Your agents read and write the same list, whichever assistant they run in.
 
-<img src="docs/images/computer.png" alt="The home page with sample data: four items need you, listed as to-dos, approvals and decisions" width="640"> <img src="docs/images/phone.png" alt="The same list on a phone" width="200">
+<img src="docs/images/computer.png" alt="The home page with sample data: four items need you, listed as approvals, to-dos and decisions" width="640"> <img src="docs/images/phone.png" alt="The same list on a phone" width="200">
 
 ## Why
 
@@ -12,8 +12,8 @@ When several agents work on several projects, what they need from you ends up bu
 
 | Kind | What it is |
 |---|---|
-| **To do** | Something only you can do, with numbered steps and commands you can copy |
 | **To approve** | Something to look at, with a screenshot. You approve it or send it back with a comment |
+| **To do** | Something only you can do, with numbered steps and commands you can copy |
 | **Decision** | An open question, with answers you can tap, one of them recommended |
 | **Feature** | Work for agents: queued, in flight or parked. It never counts as needing you |
 
