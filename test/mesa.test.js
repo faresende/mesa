@@ -144,6 +144,23 @@ test('the owner can put an item away until a day', async () => {
   assert.equal((await call('update_item', { id: feature.id, state: 'flight' }))[0].deferred_until, null)
 })
 
+test('an item has a category', async () => {
+  const item = await log({ type: 'feature', category: 'bug' })
+  assert.equal(item.category, 'bug')
+  assert.equal((await log({ type: 'feature', ref: item.ref })).category, 'bug')
+  assert.equal((await call('update_item', { id: item.id, category: 'improvement' }))[0].category, 'improvement')
+  await assert.rejects(call('update_item', { id: item.id, category: 'urgent' }))
+  const mine = await owner.from('items').update({ category: 'upkeep' }).eq('id', item.id).select('category').single()
+  assert.equal(mine.data.category, 'upkeep')
+  assert.equal((await log()).category, null)
+
+  // A change by an agent can be undone.
+  await call('update_item', { id: item.id, category: 'new' })
+  const [last] = (await owner.rpc('activity')).data.filter(c => c.item_id === item.id)
+  assert.ifError((await owner.rpc('undo_change', { change: last.id })).error)
+  assert.notEqual((await owner.from('items').select('category').eq('id', item.id).single()).data.category, 'new')
+})
+
 test('unsafe links are refused', async () => {
   assert.ok((await owner.from('projects').update({ repos: ['javascript:alert(1)'] }).eq('id', 'alpha')).error)
   assert.equal((await call('set_project', { project: 'alpha', repos: ['https://example.com/a', 'https://example.com/b'] }))[0].repos.length, 2)

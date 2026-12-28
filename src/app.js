@@ -14,6 +14,7 @@ const itemDialog = $('#item-dialog'), formDialog = $('#form-dialog')
 const KIND = { do: 'To do', approve: 'To approve', decide: 'Decision', feature: 'Feature' }
 const STATE = { flight: 'In flight', queued: 'Queued', parked: 'Parked' }
 const OUTCOME = { done: 'Done', approved: 'Approved', 'sent back': 'Sent back', decided: 'Decided', withdrawn: 'Dropped' }
+const CATEGORY = { bug: 'Bug', new: 'New feature', improvement: 'Improvement', upkeep: 'Upkeep' }
 const CLOSED_DAYS = 14
 const IDLE_DAYS = 14
 
@@ -125,7 +126,10 @@ function route() {
   if (['projects', 'activity', 'closed', 'settings'].includes(name)) return { name, base: 'home', view: null }
   return { name: 'home', base: 'home', view: a in viewOf ? a : null }
 }
-const scope = r => r.name === 'project' ? ofProject(r.p) : onBoard()
+// One category at a time, on every list. It lasts until you leave Mesa or tap it again.
+let only = null
+const picked = list => only ? list.filter(i => i.category === only) : list
+const scope = r => picked(r.name === 'project' ? ofProject(r.p) : onBoard())
 const isDuo = () => viewport.state.layout !== 'regular'
 const isSpread = () => viewport.state.layout === 'spread'
 const isPhone = () => !!viewport.state.phone
@@ -133,7 +137,12 @@ const isCompact = () => isDuo() || isPhone()
 const twoPages = () => isSpread() && ['home', 'projects', 'project'].includes(route().name)
 
 function summary(list, r) {
-  return `<nav class="summary" aria-label="Show only">${tiles(list, r.base, r.view)}</nav>`
+  return `<nav class="summary" aria-label="Show only">${tiles(picked(list), r.base, r.view)}</nav>${categories(list, r.view)}`
+}
+function categories(list, view) {
+  const shown = view ? viewOf[view](list) : route().name === 'project' ? list.filter(i => i.state !== 'done') : Object.values(viewOf).flatMap(of => of(list))
+  const counts = Object.keys(CATEGORY).map(c => [c, shown.filter(i => i.category === c).length]).filter(([c, n]) => n || c === only)
+  return counts.length > 1 || only ? `<div class="categories" role="group" aria-label="Show one category">${counts.map(([c, n]) => `<button type="button" data-only="${c}" aria-pressed="${c === only}">${CATEGORY[c]} <b>${n}</b></button>`).join('')}</div>` : ''
 }
 // Each number opens its list, and closes it when it is already open.
 const tiles = (list, base, view) => Object.entries(viewOf).map(([id, of]) => {
@@ -198,8 +207,8 @@ function row(i, inProject) {
   const action = i.type === 'decide' ? i.options.length ? choices(i, `data-choose="${i.id}"`) : `<div class="decision-options"><button class="button secondary" data-open="${i.id}">Write your answer</button></div>`
     : i.type === 'approve' ? `<div class="decision-options">${shot ? `<button class="button" data-approve="${i.id}" aria-label="${approveText(i)}: ${esc(i.title)}">${approveText(i)}</button>` : ''}<button class="button secondary" data-open="${i.id}">Review it</button></div>`
     : ''
-  return `<article class="work-item${note ? ' has-list-note' : ''}${shot ? ' has-proof' : ''}${chosen ? ' is-selected' : ''}" data-item="${i.id}"${inProject ? ' data-project-context="true"' : ''}>
-    ${inProject ? '' : `<p class="list-project">${esc(projectName(i.project_id))}</p>`}
+  return `<article class="work-item${note ? ' has-list-note' : ''}${shot ? ' has-proof' : ''}${chosen ? ' is-selected' : ''}" data-item="${i.id}"${inProject && !i.category ? ' data-project-context="true"' : ''}>
+    ${inProject && !i.category ? '' : `<p class="list-project">${[!inProject && esc(projectName(i.project_id)), CATEGORY[i.category]].filter(Boolean).join(' · ')}</p>`}
     <h3 class="item-title">${check(i)}<button class="text-trigger" data-open="${i.id}"${chosen ? ' aria-current="true"' : ''}><span class="title-text">${i.type === 'do' || i.options.length ? withArrow(i.title) : esc(i.title)}</span></button></h3>
     ${shot ? `<button class="approval-evidence" data-open="${i.id}" aria-label="Open the screenshot: ${esc(i.title)}"><img class="approval-thumbnail" src="${esc(shot)}" alt=""></button>` : ''}
     ${note}${why || action ? `<div class="item-body">${why ? `<p>${esc(brief(i.detail))}</p>` : ''}${action}</div>` : ''}
@@ -213,7 +222,10 @@ function brief(text) {
   return plain.length <= 160 ? plain : plain.slice(0, 160).replace(/\s\S*$/, '') + '…'
 }
 
-const agentRow = i => `<button class="agent-row" data-open="${i.id}">${esc(i.title)}${idleDays(i) ? `<span class="meta">Idle for ${idleDays(i)} days</span>` : ''}</button>`
+const agentRow = i => {
+  const notes = [CATEGORY[i.category], idleDays(i) && `Idle for ${idleDays(i)} days`].filter(Boolean)
+  return `<button class="agent-row" data-open="${i.id}">${esc(i.title)}${notes.length ? `<span class="meta">${notes.join(' · ')}</span>` : ''}</button>`
+}
 const agentRows = (list, empty) => list.length ? list.map(agentRow).join('') : `<p class="empty">${empty}</p>`
 const agentGroup = (list, state, empty, name) => `<section class="agent-group"><h4 class="agent-heading">${icon(name)}<span>${STATE[state]} · ${inState(list, state).length}</span></h4><div>${agentRows(inState(list, state), empty)}</div></section>`
 
@@ -228,14 +240,15 @@ function ownerSections(list, view, inProject) {
     const rows = viewOf[kind](list)
     return `<section id="${ids[kind]}" class="owner-section" data-work-section="${kind}"><div class="section-title"><h2>${LABEL[kind]}</h2><span class="meta section-count">${rows.length}</span></div>
       ${rows.map(i => row(i, inProject)).join('') || `<p class="empty">${empty[kind]}</p>`}</section>`
-  }).join('') || '<section class="owner-section"><p class="empty">Nothing needs you right now.</p></section>'
+  }).join('') || (only ? '' : '<section class="owner-section"><p class="empty">Nothing needs you right now.</p></section>')
 }
 function queuedSection(list, inProject) {
   const groups = inProject ? agentRows(viewOf.queued(list), 'No queued work.') : active().map(p => [p, viewOf.queued(list.filter(i => i.project_id === p.id))]).filter(([, l]) => l.length)
     .map(([p, l]) => `<article class="queued-project"><h3><a href="#project/${esc(p.id)}">${esc(p.name)}</a></h3>${agentRows(l)}</article>`).join('') || '<p class="empty">No queued work.</p>'
   return `<section id="queued" class="queued-section" data-work-section="queued"><div class="section-title"><h2>Queued with agents</h2><span class="meta section-count">${viewOf.queued(list).length}</span></div>${groups}</section>`
 }
-const lists = (list, view, inProject) => view === 'queued' ? queuedSection(list, inProject) : ownerSections(list, view, inProject)
+// Home leaves queued work to its own list, except when you ask for one category.
+const lists = (list, view, inProject) => view === 'queued' ? queuedSection(list, inProject) : ownerSections(list, view, inProject) + (only && !view && !inProject && viewOf.queued(list).length ? queuedSection(list) : '')
 
 const standing = p => p.stand || 'No status yet. The next assistant to work on it can write one.'
 const projectColumn = p => `<article class="project-column">
@@ -250,7 +263,7 @@ function home(r) {
   return `<section class="hero" aria-labelledby="home-title"><div class="hero-statement" data-digits="${String(n).length}"><div class="hero-count" aria-hidden="true">${n}</div>
       <h1 id="home-title"><span class="unseen">${n} </span><em class="mark">${n === 1 ? 'item' : 'items'}</em><br><span>${n === 1 ? 'needs' : 'need'} you.</span></h1></div>
       <div class="hero-notes"><p class="meta">${date}</p><button class="button secondary" data-form="item">${icon('add')}Add an item</button></div></section>
-    ${summary(list, r)}${pauseNote()}${trouble(active())}<div class="sheet-rule">${lists(list, r.view)}${r.view ? '' : deferredList(items.filter(i => active().some(p => p.id === i.project_id)))}</div>${r.view || isDuo() ? '' : projectsSection()}`
+    ${summary(list, r)}${pauseNote()}${trouble(active())}<div class="sheet-rule">${lists(picked(list), r.view)}${r.view ? '' : deferredList(items.filter(i => active().some(p => p.id === i.project_id)))}</div>${r.view || isDuo() ? '' : projectsSection()}`
 }
 
 function repositories(p) {
@@ -264,9 +277,9 @@ function project(r) {
   const { p, view } = r, list = ofProject(p)
   return `<div class="page-top"><a class="meta" href="#projects">Back to all projects</a><div class="margin-content"><button class="button secondary" data-form="item" data-project="${esc(p.id)}">${icon('add')}Add an item</button></div></div>
     <header class="page-heading project-page-heading"><p class="meta">Project ${number(p)} / Updated ${day(p.updated_at)}</p><h1>${esc(p.name)}</h1>${view ? '' : `<p class="project-summary">${esc(standing(p))}</p>`}</header>
-    ${summary(list, r)}${pauseNote(p)}${trouble([p])}<div class="sheet-rule">${lists(list, view, true)}${view ? '' : deferredList(items.filter(i => i.project_id === p.id), true)}</div>
+    ${summary(list, r)}${pauseNote(p)}${trouble([p])}<div class="sheet-rule">${lists(picked(list), view, true)}${view ? '' : deferredList(items.filter(i => i.project_id === p.id), true)}</div>
     ${view ? '' : `<section class="project-agent-section"><div class="agent-line"><p class="agent-intro">Work carried by agents</p>${pauseHere(p)}</div><div class="work-sections">
-      <section><h2>In flight</h2>${agentRows(inState(list, 'flight'), 'Nothing in flight.')}</section><section><h2>Queued</h2>${agentRows(inState(list, 'queued'), 'No queued work.')}</section><section><h2>Parked</h2>${agentRows(inState(list, 'parked'), 'Nothing parked.')}</section></div></section>${projectFoot(p)}`}`
+      <section><h2>In flight</h2>${agentRows(inState(picked(list), 'flight'), 'Nothing in flight.')}</section><section><h2>Queued</h2>${agentRows(inState(picked(list), 'queued'), 'No queued work.')}</section><section><h2>Parked</h2>${agentRows(inState(picked(list), 'parked'), 'Nothing parked.')}</section></div></section>${projectFoot(p)}`}`
 }
 
 const duoProjects = chosen => `<section id="projects" data-work-section="projects"><header class="duo-page-heading"><h1>Projects <span class="meta">${active().length}</span></h1><button class="button secondary" data-form="project">${icon('add')}New project</button></header>
@@ -274,8 +287,8 @@ const duoProjects = chosen => `<section id="projects" data-work-section="project
 function duoProject(r) {
   const { p, view } = r, list = ofProject(p)
   return `<div class="duo-project-detail"><a class="duo-back meta" href="#projects">All projects</a><header class="duo-page-heading"><h1>${esc(p.name)}</h1>${view ? '' : `<p>${esc(standing(p))}</p>`}</header>
-    ${summary(list, r)}${pauseNote(p)}${trouble([p])}${lists(list, view, true)}${view ? '' : deferredList(items.filter(i => i.project_id === p.id), true)}
-    ${view ? '' : `<section class="duo-agent-work"><div class="agent-line"><h2>Work carried by agents</h2>${pauseHere(p)}</div>${agentGroup(list, 'flight', 'Nothing in flight.', 'inFlight')}${agentGroup(list, 'queued', 'No queued work.', 'queued')}${agentGroup(list, 'parked', 'Nothing parked.', 'parked')}</section>${projectFoot(p)}`}</div>`
+    ${summary(list, r)}${pauseNote(p)}${trouble([p])}${lists(picked(list), view, true)}${view ? '' : deferredList(items.filter(i => i.project_id === p.id), true)}
+    ${view ? '' : `<section class="duo-agent-work"><div class="agent-line"><h2>Work carried by agents</h2>${pauseHere(p)}</div>${agentGroup(picked(list), 'flight', 'Nothing in flight.', 'inFlight')}${agentGroup(picked(list), 'queued', 'No queued work.', 'queued')}${agentGroup(picked(list), 'parked', 'Nothing parked.', 'parked')}</section>${projectFoot(p)}`}</div>`
 }
 
 function pickup(i) {
@@ -445,7 +458,7 @@ function itemDetail(i) {
       ${i.options.length && !done ? choices(i, 'value="decided"', true) : ''}
       ${label && !done ? `<label class="field"><span>${label}</span><textarea name="comment" maxlength="4000" aria-describedby="item-error">${esc(drafts[i.id])}</textarea></label>` : ''}
       <p id="item-error" class="error inline-error" role="alert" hidden></p>
-      ${done || i.type === 'feature' ? `<p class="meta logged">${done ? 'Closed ' + day(i.resolved_at) + '. ' : ''}Logged by ${esc(author(i))}</p>` : ''}${done ? '' : `<p class="idle put-away">${deferLinks(i)}${idleDays(i) ? '' : dropLink(i)}</p>`}</div>
+      ${done || i.type === 'feature' ? `<p class="meta logged">${done ? 'Closed ' + day(i.resolved_at) + '. ' : ''}Logged by ${esc(author(i))}</p>` : ''}${done ? '' : `<label class="pick"><span>Category</span><select data-category="${i.id}"><option value="">None</option>${Object.entries(CATEGORY).map(([v, l]) => `<option value="${v}"${v === i.category ? ' selected' : ''}>${l}</option>`).join('')}</select></label><p class="idle put-away">${deferLinks(i)}${idleDays(i) ? '' : dropLink(i)}</p>`}</div>
     ${buttons.length ? `<footer class="dialog-actions"${i.options.length && !done && !drafts[i.id]?.trim() ? ' hidden' : ''}>${buttons.map(button).join('')}</footer>` : ''}</form>`
 }
 // A tall screenshot sits beside the answer, a wide one above it.
@@ -502,7 +515,8 @@ function openForm(kind, projectId) {
     <div class="dialog-body form-stack">${kind === 'project' ? field('Project name', '<input name="name" required maxlength="80" autocomplete="off">')
       : field('What needs to happen?', '<input name="title" required maxlength="200" autocomplete="off">')
         + field('Project', `<select name="project">${active().map(p => `<option value="${esc(p.id)}"${p.id === projectId ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`)
-        + field('Kind', '<select name="type"><option value="feature">Feature to build</option><option value="do">To do for me</option><option value="decide">Decision</option></select>')}</div>
+        + field('Kind', '<select name="type"><option value="feature">Work for agents</option><option value="do">To do for me</option><option value="decide">Decision</option></select>')
+        + field('Category', `<select name="category"><option value="">None</option>${Object.entries(CATEGORY).map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>`)}</div>
     <footer class="dialog-actions"><button class="button">${kind === 'project' ? 'Create project' : 'Add item'}</button></footer></form>`
   show(formDialog)
 }
@@ -546,7 +560,7 @@ async function draw(kept) {
   else if (r.name === 'closed') main.innerHTML = closedView()
   else if (r.name === 'home') {
     if (isSpread()) {
-      const here = r.view === 'queued' ? viewOf.queued(onBoard()) : r.view ? viewOf[r.view](onBoard()) : [...viewOf.approve(onBoard()), ...viewOf.do(onBoard()), ...viewOf.decide(onBoard())]
+      const here = r.view ? viewOf[r.view](scope(r)) : [...viewOf.approve(scope(r)), ...viewOf.do(scope(r)), ...viewOf.decide(scope(r)), ...(only ? viewOf.queued(scope(r)) : [])]
       if (!here.some(i => i.id === activeId)) activeId = here[0]?.id ?? null
       detail = true
     }
@@ -653,7 +667,7 @@ const FORMS = {
     if (error) return say(`Could not sign in: ${error.message}`)
     await refresh()
   },
-  item: f => change(db.from('items').insert({ title: f.title.value.trim(), project_id: f.project.value, type: f.type.value, state: f.type.value === 'feature' ? 'queued' : 'open' }), 'Added.', { after: closeSheets }),
+  item: f => change(db.from('items').insert({ title: f.title.value.trim(), project_id: f.project.value, type: f.type.value, category: f.category.value || null, state: f.type.value === 'feature' ? 'queued' : 'open' }), 'Added.', { after: closeSheets }),
   async computer(f) {
     const name = f.label.value.trim()
     const { data, error } = await db.rpc('add_computer', { name })
@@ -700,6 +714,7 @@ document.addEventListener('click', async e => {
   const { check, approve, choose, discard, undo, revert, pause, open, form, retry, drop, archive, restore, revoke, push, defer: away, back, consent: verdict } = b.dataset
   const setArchived = (id, archived) => db.from('projects').update({ archived }).eq('id', id).select('id')
   if (open) openItem(+open)
+  else if (b.dataset.only) { only = only === b.dataset.only ? null : b.dataset.only; await draw(); main.querySelector(`[data-only="${b.dataset.only}"]`)?.focus({ preventScroll: true }) }
   else if (away || back) {
     b.disabled = true
     try { await defer(+(away ?? back), away ? inDays(+b.dataset.days) : null) }
@@ -744,6 +759,7 @@ document.addEventListener('click', async e => {
 document.addEventListener('change', e => {
   const id = e.target.dataset.resumes
   if (id) change(db.from('projects').update({ resumes: e.target.checked }).eq('id', id).select('id'), 'Saved.')
+  if (e.target.dataset.category) change(db.from('items').update({ category: e.target.value || null }).eq('id', e.target.dataset.category).select('id'), 'Saved.')
   if ('theme' in e.target.dataset) theme.set('mode', e.target.value)
   if ('still' in e.target.dataset) theme.set('still', e.target.checked)
 })

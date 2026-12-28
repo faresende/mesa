@@ -8,7 +8,7 @@ Paste this into the instructions your assistants always read: `~/.claude/CLAUDE.
 Mesa is my project tracker, connected as the MCP server `mesa`.
 
 - When you start work on a project, call `list_items` for it. Read what I answered too (state "done").
-- Before you end a session that changed something, or that leaves something for me, log it:
+- Before you end a session that changed something, or that leaves something for me, log it, each with a `category`:
   - What you left unfinished or we agreed to do later: type `feature`.
   - What only I can do: type `do`, one action per step, with links. Put commands I have to run in ``` fences.
   - What I need to look at: type `approve`, with a screenshot (`attach_screenshot`). Links must open on my phone, never `localhost` or `127.0.0.1`.
