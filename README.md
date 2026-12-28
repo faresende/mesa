@@ -1,0 +1,72 @@
+<picture><source media="(prefers-color-scheme: dark)" srcset="public/logo/wordmark-dark.svg"><img src="public/logo/wordmark.svg" alt="Mesa" width="180"></picture>
+
+**Every project side by side, with the work your agents build kept apart from what only you can act on.**
+
+Mesa is a small project tracker for one person who works with AI agents. You open a page on your phone or computer. Your agents read and write the same list, whichever assistant they run in.
+
+<img src="docs/images/computer.png" alt="The home page with sample data: four items need you, listed as to-dos, approvals and decisions" width="640"> <img src="docs/images/phone.png" alt="The same list on a phone" width="200">
+
+## Why
+
+When several agents work on several projects, what they need from you ends up buried in chats. Mesa puts it in one place and sorts it by what you have to do:
+
+| Kind | What it is |
+|---|---|
+| **To do** | Something only you can do, with numbered steps and commands you can copy |
+| **To approve** | Something to look at, with a screenshot. You approve it or send it back with a comment |
+| **Decision** | An open question, with the options and what the agent recommends |
+| **Feature** | Work for agents: queued, in flight or parked. It never counts as needing you |
+
+Each project also has a short status, so you can see where everything stands.
+
+## How it works
+
+- **You** use a web page. It works on a phone, can be added to the home screen, and has light and dark modes.
+- **Your agents** connect over [MCP](https://modelcontextprotocol.io). Claude, Claude Code, Codex and ChatGPT can connect, and so can any client that supports MCP over HTTP with OAuth.
+- **Only you answer.** The database itself refuses an approval, a decision or a comment that comes from an agent's connection. Agents cannot delete anything: items close and projects archive.
+- **Work can resume by itself.** This is optional. When you answer something that held work up, Mesa starts an agent on your computer, or in the cloud when that is asleep. Agents open pull requests and are told never to merge or deploy. [How that works](docs/resume.md).
+
+It runs in your own accounts: a [Supabase](https://supabase.com) project for the database, sign-in, screenshots and MCP server, and a static page on [Cloudflare Workers](https://workers.cloudflare.com). There is no shared server, and nobody else can sign up.
+
+Mesa is built for one owner. It has no teams, shared boards or roles.
+
+## Set it up
+
+**With an agent.** Open Claude Code, Codex or another coding agent on your computer and say:
+
+> Clone https://github.com/faresende/mesa and set it up for me by following its AGENTS.md.
+
+It asks a few questions, then does the rest. You create the two accounts, sign in when a browser opens, choose your password, and approve each assistant.
+
+**By hand.** Follow [docs/setup.md](docs/setup.md). It takes about 20 minutes and needs Node 22 or later.
+
+Then give your agents [the standing rule](docs/agent-rule.md), which tells them when to read and update Mesa. Without it the list goes stale.
+
+## Work on it
+
+With Docker running:
+
+```sh
+npm install
+npx supabase start
+npm test        # database rules, sign-in and MCP server, end to end
+npm run dev     # http://127.0.0.1:3000
+```
+
+To sign in locally, add a user in Supabase Studio at http://127.0.0.1:54323.
+
+| Path | What it holds |
+|---|---|
+| [AGENTS.md](AGENTS.md) | Instructions for agents: setting Mesa up, and changing its code |
+| [docs/](docs) | Setup, the standing rule, and resuming work |
+| `supabase/migrations/` | Tables, and the rules on who may change what |
+| `supabase/functions/mcp/` | The MCP server and its six tools |
+| `src/`, `public/` | The web page |
+| `computer/` | The program that lets your computer pick work up, and the instructions agents get |
+| `test/` | End-to-end tests against the local stack |
+
+Keep your own projects, names and addresses out of this repository. They belong in your database.
+
+## License
+
+[MIT](LICENSE). The fonts, Newsreader and Fragment Mono, are under the [SIL Open Font License](public/fonts/OFL.txt).

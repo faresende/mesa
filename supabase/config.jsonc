@@ -1,0 +1,27 @@
+{
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+  // Only what Mesa needs. `npx supabase config push` sends these settings to your project and leaves the
+  // rest of it alone. Everything else, on your computer, uses the defaults.
+  "project_id": "mesa",
+  "db": {
+    "major_version": 17,
+    "seed": { "enabled": false }
+  },
+  "auth": {
+    // The local page. For your project, set SUPABASE_AUTH_SITE_URL to the address of your page when you push.
+    "site_url": "http://127.0.0.1:3000",
+    // One owner, added by hand. Nobody else can sign up.
+    "enable_signup": false,
+    "minimum_password_length": 12,
+    // Assistants introduce themselves, and each one still needs the owner's approval on this page.
+    "oauth_server": {
+      "enabled": true,
+      "authorization_url_path": "/oauth/consent",
+      "allow_dynamic_registration": true
+    }
+  },
+  "functions": {
+    // The function checks tokens itself; discovery must answer before sign-in.
+    "mcp": { "verify_jwt": false }
+  }
+}

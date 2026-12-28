@@ -1,0 +1,59 @@
+# Resume work by itself
+
+When you answer an item that says what it holds up, Mesa can start an agent to carry on. It is off until you add an agent in Settings and switch on a project.
+
+- Mesa waits a minute. Undo before the start cancels it.
+- **Start now** on a queued feature starts an agent on it at once. It works for every project an agent can pick up, also when the project is not switched on. Until an agent takes it, moving the feature to Parked or Done cancels it.
+- Several answers in one project start one agent. Each new answer restarts the minute.
+- Your computer comes first. The cloud takes over when the computer has not been heard from for two minutes, when its agent is signed out, when it has no folder list for the project, or when it is awake but has not taken the work within two minutes.
+- Without a cloud agent, the work waits until the computer is back.
+- While a computer works on a project, nothing else starts there.
+- The item shows who picked it up, or that it failed. Failures also show at the top of the page, with the reason and a Try again button.
+- A failure is tried again once a day, at 06:17 UTC, for three days.
+- An assistant closing its own item never starts anything. Neither does an item that holds nothing up.
+- "Picked up" and "run ended" say that an agent ran, not that the work is right. What it did shows up as changes to the project's items.
+
+Both kinds of agent follow [the same instructions](../computer/prompt.md): only continue what was planned, open a pull request, and never merge, deploy, send, spend or delete.
+
+## On your computer
+
+You need Node 22 or later, Git, and Claude Code signed in, with Mesa connected.
+
+1. Copy `computer/config.example.json` to `~/.config/mesa/config.json`. Fill in your Mesa address and publishable key, and list each project with the repositories to clone.
+2. In Mesa, open Settings, add the computer under **Resume work by itself**, and copy its token.
+3. On the computer, run `node computer/mesa-computer.mjs setup` and paste the token. On macOS it then starts at every login. Elsewhere, keep `node computer/mesa-computer.mjs` running with your own service manager.
+
+How it works, and what it can reach:
+
+- It asks Mesa for work every 15 seconds. Nothing on the computer is reachable from outside.
+- Its token can take a start and report on it. It cannot read or change items. Remove the computer in Settings to cut it off.
+- Each run gets fresh clones in `~/.config/mesa/runs`, never a folder you work in. They are deleted after 14 days, with their logs.
+- Only the repositories in your config file are cloned. What an item or a project says cannot add one.
+- Claude runs in auto mode as you, without your personal settings. Each run starts on its own branch, and a Git hook refuses pushes to the default branch. Merging, deploying and publishing are refused by rules as well as by the instructions. The rules match how commands are written, so also protect your default branches on GitHub.
+- At most two runs at once, three hours each. Change `atOnce`, `hours`, `command` or `check` in the config file. Another agent works if it takes the prompt as its last argument and can reach Mesa.
+- `~/.config/mesa/log.txt` says what it did. `node computer/mesa-computer.mjs remove` stops it.
+
+After a restart, macOS starts it only once you have logged in.
+
+## In the cloud, with Claude
+
+This uses a [scheduled task](https://code.claude.com/docs/en/routines) that has no schedule and runs only when Mesa calls it. It runs on your Claude plan, and every start uses some of it.
+
+1. Open https://claude.ai/code/routines and create a task in the cloud. Add the repositories it may work on.
+2. Paste the text of [computer/prompt.md](../computer/prompt.md) as the instructions.
+3. For the trigger, choose **API**.
+4. Under Connectors, keep Mesa and remove what it does not need.
+5. Create it, and copy the address and the token. The token is shown once.
+6. In Mesa, open Settings and add it as an agent in the cloud.
+
+Anything else that accepts this request over HTTPS works too:
+
+```http
+POST your address
+Authorization: Bearer your token
+Content-Type: application/json
+
+{"text": "Mesa project: garden. The owner just answered or started these items: 12, 15."}
+```
+
+Any 2xx answer counts as started. If the answer is JSON with a `claude_code_session_url`, Mesa links to it. The token is kept in Supabase Vault, and neither the page nor an assistant can read it back.

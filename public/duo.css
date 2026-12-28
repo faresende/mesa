@@ -1,0 +1,105 @@
+/* Native env() is the default; explicit duo= previews alone override it. */
+:root{--safe-top:env(safe-area-inset-top,0px);--safe-right:env(safe-area-inset-right,0px);--safe-bottom:env(safe-area-inset-bottom,0px);--safe-left:env(safe-area-inset-left,0px)}
+#safe-area-probe{position:fixed;visibility:hidden;pointer-events:none;box-sizing:content-box;width:0;height:0;padding:var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left)}
+:root[data-duo-layout]{--header-height:48px;--page-edge:16px;--summary-bleed-start:var(--page-edge);--summary-bleed-end:var(--page-edge);--margin-width:0px;--column-gap:0px;--text-width:100%;--page-tracks:minmax(0,1fr);--size-count:96px;--line-count:96px;--size-page:32px;--line-page:36px;--size-lead:28px;--line-lead:32px;--size-item:24px;--line-item:28px;--size-section:24px;--line-section:28px;--size-body:18px;--line-body:24px;--size-note:16px;--line-note:24px;--size-label:14px;--line-label:20px;--size-overdue:20px;--line-overdue:24px;--proof-thumb:80px;--duo-bar:0px;--duo-bottom-space:calc(var(--safe-bottom) + var(--duo-bar));--anchor-offset:60px}
+:root[data-duo-nav=bottom]{--duo-bar:var(--nav-height)}
+:root[data-duo-layout] body{overflow:hidden}
+:root[data-duo-layout] .app-page{height:100dvh}
+:root[data-duo-layout] .sheet-rule::before,:root[data-duo-layout] .app-footer,:root[data-duo-layout] .header-sections{display:none}
+:root[data-duo-layout] .app-header{position:fixed;top:0;left:0;width:calc(100% - var(--duo-rail));height:var(--header-height)}
+:root[data-duo-layout] .header-inner{width:auto;margin:0;padding:0 16px;display:grid;grid-template-columns:1fr auto;gap:8px}
+:root[data-duo-layout] .header-inner>.mode-button{grid-column:2}
+:root[data-duo-layout] .brand{width:88px}
+:root[data-duo-layout] #main{position:fixed;left:0;top:var(--header-height);bottom:0;width:calc(100% - var(--duo-rail));margin:0;padding:0 16px calc(32px + var(--duo-bottom-space));overflow:auto;overscroll-behavior:contain}
+:root[data-duo-layout] .hero{display:block;padding:20px 0 8px}
+:root[data-duo-layout] .hero-statement{--size-count:96px;--line-count:96px;--size-page:32px;--line-page:36px;gap:16px}
+:root[data-duo-layout] .hero-statement[data-digits="3"]{--size-count:72px;--line-count:72px}
+:root[data-duo-layout] .hero-statement[data-digits="4"]{--size-count:52px;--line-count:52px}
+:root[data-duo-layout] .hero-notes{display:none}
+:root[data-duo-layout] .inserted{margin-bottom:12px}
+/* The callout becomes the only second line. Brand + summary = 48 + 44; the final logo clears its rule by 4px. */
+:root[data-duo-layout] .summary{position:sticky;top:0;grid-template-columns:repeat(4,minmax(0,1fr));margin:0}
+:root[data-duo-layout] .summary-choice{height:44px;padding:8px 4px 8px 8px;gap:4px;justify-content:flex-start;font-size:var(--size-label);line-height:var(--line-label);box-shadow:none}
+:root[data-duo-layout] .summary-choice:first-child{padding-left:0}
+:root[data-duo-layout] .summary[data-stuck=true]::before{content:"";position:absolute;inset:0 calc(-1*var(--summary-bleed-end)) 0 calc(-1*var(--summary-bleed-start));background:var(--bg);box-shadow:0 1px var(--line);z-index:-1}
+:root[data-duo-layout] .summary-choice+.summary-choice{box-shadow:inset 1px 0 var(--line)}
+:root[data-duo-layout] .summary-label{display:none}:root[data-duo-layout] .summary-short{display:inline}
+:root[data-duo-layout] .owner-section{padding:16px 0}
+:root[data-duo-layout] .section-title{margin-bottom:12px}
+:root[data-duo-layout] .queued-project .agent-row{font-size:var(--size-body);line-height:var(--line-body)}
+:root[data-duo-layout] .button{font-size:var(--size-body);line-height:var(--line-body)}
+:root[data-duo-layout] .context-sections{position:sticky;top:0;gap:16px}
+:root[data-duo-layout] .duo-page-heading{padding:20px 0 16px;display:grid;gap:12px}
+:root[data-duo-layout] .duo-page-heading .button{justify-self:start}
+:root[data-duo-layout] .duo-project-row{display:grid;gap:8px;padding:16px 0;box-shadow:inset 0 1px var(--line);text-decoration:none}
+:root[data-duo-layout=spread] .duo-project-row[aria-current=page] h2{text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:4px}
+:root[data-duo-layout] .duo-project-detail:has(.work-item) .owner-section:has(>.empty){padding-block:8px}
+:root[data-duo-layout] .duo-project-detail:has(.work-item) .owner-section:has(>.empty) .section-title{margin:0}
+:root[data-duo-layout] .duo-project-detail:has(.work-item) .owner-section>.empty{display:none}
+:root[data-duo-layout] .duo-back{display:inline-flex;align-items:center;min-height:44px}
+:root[data-duo-layout] .duo-agent-work{padding-top:24px}
+:root[data-duo-layout] .duo-agent-work>.agent-group{margin-top:24px}
+:root[data-duo-layout] .duo-rest{padding:32px 0;display:grid;gap:16px}
+/* Reserve the live-activity maximum, not the simulator's smaller island.
+   5 × 56 + 4 × 4 + 2 × 8 = 312px: fits even Safari with tabs. */
+:root[data-duo-nav=rail] #workspace-nav{right:0;top:var(--duo-clock);bottom:var(--safe-bottom);width:var(--duo-rail);box-shadow:inset 1px 0 var(--line);display:flex;flex-direction:column;justify-content:flex-end;gap:4px;padding:8px}
+:root[data-duo-nav=rail] .workspace-nav-item{height:56px;flex-shrink:0}
+:root[data-duo-nav=rail] .workspace-nav-item>.icon-caret{position:absolute;left:0;top:4px;transform:translateX(-50%);width:16px;height:16px}
+/* A closed/turned detail is still the existing sheet, inside the usable page. */
+:root[data-duo-layout] dialog{position:fixed;top:0;left:0;right:auto;bottom:auto;margin:0;width:calc(100% - var(--duo-rail));max-width:none;height:calc(100dvh - var(--duo-bottom-space));max-height:calc(100dvh - var(--duo-bottom-space));outline:0;overflow:auto}
+:root[data-duo-layout] #item-form[data-orientation]{height:100%;max-height:none;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+:root[data-duo-layout] #item-form[data-orientation] .dialog-head{position:static;padding:8px 16px;min-width:0}
+:root[data-duo-layout] #item-form .dialog-head .item-meta{min-width:0;overflow-wrap:anywhere}
+:root[data-duo-layout] #item-form[data-orientation] .dialog-body{display:block;min-height:0;overflow:auto;padding:16px;overscroll-behavior:contain}
+:root[data-duo-layout] #item-form[data-orientation] .dialog-body h2{font-size:var(--size-lead);line-height:var(--line-lead);margin:0 0 16px;max-width:none}
+:root[data-duo-layout] #item-form .due.is-overdue,:root[data-duo-layout] #item-form .due strong{font-size:var(--size-overdue);line-height:var(--line-overdue)}
+:root[data-duo-layout] #item-form .due strong{display:inline}
+:root[data-duo-layout] #item-form[data-orientation] .why{margin:0 0 24px}
+:root[data-duo-layout] #item-form[data-orientation] .annotation{margin:32px 0 24px 24px;padding:0;--note-inset:24px;--caret-shift:0%;--note-rule-length:100cqw}
+:root[data-duo-layout] #item-form[data-orientation] .dialog-proof{overflow:visible;margin:24px 0;max-width:none}
+:root[data-duo-layout] #item-form[data-orientation] .field{margin:24px 0 0}
+:root[data-duo-layout] #item-form[data-orientation] .logged{margin:24px 0 0;padding-top:16px}
+:root[data-duo-layout] #item-form[data-orientation] .inline-error{margin-top:16px}
+:root[data-duo-layout] #item-form[data-orientation] .dialog-actions{position:static;padding:12px 16px;gap:12px}
+:root[data-duo-layout] .dialog-actions .button{padding-inline:8px;min-width:0}
+:root[data-duo-layout] .steps{margin:24px 0}
+:root[data-duo-layout] .steps li{grid-template-columns:24px minmax(0,1fr);gap:12px;padding:12px 0}
+:root[data-duo-layout] .notification{left:16px;right:calc(var(--duo-rail) + 16px);bottom:calc(var(--duo-bottom-space) + 16px);width:auto;max-width:none;font-size:var(--size-note);line-height:var(--line-note)}
+:root[data-duo-layout] .notification>span{min-width:0;overflow-wrap:anywhere}
+:root[data-duo-layout] .page-heading{padding:16px 0 24px}
+:root[data-duo-layout] .settings,:root[data-duo-layout] .closed-list{padding:24px 0}
+:root[data-duo-layout] .closed-row{grid-template-columns:1fr;gap:12px}
+:root[data-duo-layout] .closed-row>.button{margin:0}
+:root[data-duo-layout] .signin{grid-template-columns:1fr;gap:24px;padding:16px 0}
+:root[data-duo-layout] .signin-art .symbol{display:none}
+:root[data-duo-layout] .signin-form{padding:24px 0 0}
+/* Content starts 24px from the physical fold. A 12px scrollport gutter
+   contains the full hit target of the check and every note caret. */
+:root[data-duo-layout=spread]{--page-edge:24px;--summary-bleed-end:0px}
+:root[data-duo-layout=spread] .app-header{width:calc(var(--duo-fold) - 24px)}
+:root[data-duo-layout=spread] .header-inner{padding-inline:24px 0}
+:root[data-duo-layout=spread] #main{width:calc(var(--duo-fold) - 24px);padding-left:24px;padding-right:0}
+:root[data-duo-layout=spread] .hero-statement{--size-count:72px;--line-count:72px;--size-page:28px;--line-page:32px}
+:root[data-duo-layout=spread] .work-item.is-lead .item-title{font-size:var(--size-item);line-height:var(--line-item)}
+:root[data-duo-layout=spread] .work-item.is-selected:not(.is-completing) .title-text{text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:4px}
+:root[data-duo-layout=spread] #duo-detail{position:fixed;left:calc(var(--duo-fold) + 12px);right:calc(var(--duo-rail) + 12px);padding-inline:12px;top:0;bottom:0;min-width:0;overflow:auto;overscroll-behavior:contain}
+:root[data-duo-layout=spread] .work-item>.annotation{--note-rule-length:calc(var(--duo-fold) - 48px)}
+:root[data-duo-layout=spread] #duo-detail .work-item>.annotation{--note-rule-length:calc(100vw - var(--duo-fold) - var(--duo-rail) - 48px)}
+:root[data-duo-layout=spread] #duo-detail #item-form .dialog-head{padding:0;min-height:var(--header-height)}
+:root[data-duo-layout=spread] #duo-detail #item-form .dialog-head .close-button{display:none}
+:root[data-duo-layout=spread] #duo-detail #item-form .dialog-body{padding:16px 0 24px}
+:root[data-duo-layout=spread] #duo-detail #item-form .dialog-actions{padding:12px 0 calc(12px + var(--safe-bottom))}
+:root[data-duo-layout=spread] #duo-detail .duo-back{display:none}
+:root[data-duo-layout=spread] dialog{left:calc(var(--duo-fold) + 24px);width:calc(100vw - var(--duo-fold) - var(--duo-rail) - 48px);height:calc(100dvh - var(--safe-bottom));max-height:calc(100dvh - var(--safe-bottom))}
+:root[data-duo-layout=spread] #form-dialog .dialog-head{padding:8px 16px}
+:root[data-duo-layout=spread] #form-dialog .dialog-body{padding:24px 16px}
+:root[data-duo-layout=spread] #form-dialog .dialog-actions{padding:16px}
+:root[data-duo-layout=spread] .notification{left:24px;right:calc(50vw + 24px);bottom:calc(var(--safe-bottom) + 16px)}
+:root[data-duo-layout=spread] #duo-detail .context-sections{height:var(--header-height)}
+:root[data-duo-layout=turned]{--page-edge:24px}
+:root[data-duo-layout=turned] #main{padding-inline:24px}
+:root[data-duo-layout=turned] .work-item>.annotation{--note-rule-length:calc(100vw - 48px)}
+:root[data-duo-layout] .duo-project-detail{padding-bottom:calc(32px + var(--safe-bottom))}
+
+/* The app restores the reading position on fold itself; browser anchoring would shift it each time. */
+.dialog-body { overflow-anchor: none; }

@@ -1,0 +1,7 @@
+{
+  "url": "https://YOUR_PROJECT_REF.supabase.co",
+  "key": "YOUR_PUBLISHABLE_KEY",
+  "projects": {
+    "garden": ["https://github.com/YOU/garden"]
+  }
+}

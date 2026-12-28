@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mesa</title>
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#FAFCFE" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#17242F" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preload" href="/fonts/newsreader-latin-standard-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/duo.css">
+<link rel="stylesheet" href="/live.css">
+<script src="/theme.js"></script>
+</head>
+<body>
+<div id="safe-area-probe" aria-hidden="true"></div>
+<a class="skip" href="#main">Skip to content</a>
+<div class="app-page">
+<header id="app-header" class="app-header"></header>
+<main id="main" class="shell" tabindex="-1"><noscript>Mesa needs JavaScript.</noscript></main>
+<section id="duo-detail" aria-label="Selected work" tabindex="-1" hidden></section>
+</div>
+<nav id="workspace-nav" aria-label="Main navigation" hidden></nav>
+<dialog id="item-dialog" aria-labelledby="dialog-title"></dialog>
+<dialog id="form-dialog" aria-labelledby="form-title"></dialog>
+<div id="notification" class="notification" popover="manual" role="status"></div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

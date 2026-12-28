@@ -1,0 +1,8 @@
+node_modules/
+public/app.js
+public/_headers
+.wrangler/
+.env*
+supabase/.temp/
+supabase/.branches/
+wrangler.local.jsonc
