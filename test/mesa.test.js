@@ -121,6 +121,29 @@ test('a feature moves through its states', async () => {
   await assert.rejects(call('update_item', { id: (await log()).id, state: 'parked' }))
 })
 
+test('the owner can put an item away until a day', async () => {
+  const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10)
+  const agent = createClient(env.API_URL, env.PUBLISHABLE_KEY, { accessToken: async () => agentToken })
+  const put = (id, change, by = owner) => by.from('items').update(change).eq('id', id).select('deferred_until, state').single()
+  const item = await log({ type: 'do', title: 'Call the printer' })
+  assert.match((await put(item.id, { deferred_until: day(7) }, agent)).error.message, /Only the owner/)
+  assert.equal((await put(item.id, { deferred_until: day(7) })).data.deferred_until, day(7))
+
+  // An agent sees the day, and logging the item again does not bring it back.
+  await log({ type: 'do', title: 'Call the printer today', ref: item.ref })
+  assert.equal((await call('list_items', { project: 'alpha' })).find(i => i.id === item.id).deferred_until, day(7))
+
+  // A deadline still ahead brings it back in time. One that has passed does not stop it.
+  assert.equal((await put(item.id, { due: day(3) })).data.deferred_until, day(3))
+  assert.equal((await put(item.id, { due: day(-3), deferred_until: day(30) })).data.deferred_until, day(30))
+
+  // Answering it, or starting on it, ends that.
+  assert.equal((await put(item.id, { state: 'done', outcome: 'done' })).data.deferred_until, null)
+  const feature = await log({ type: 'feature' })
+  await put(feature.id, { deferred_until: day(7) })
+  assert.equal((await call('update_item', { id: feature.id, state: 'flight' }))[0].deferred_until, null)
+})
+
 test('unsafe links are refused', async () => {
   assert.ok((await owner.from('projects').update({ repos: ['javascript:alert(1)'] }).eq('id', 'alpha')).error)
   assert.equal((await call('set_project', { project: 'alpha', repos: ['https://example.com/a', 'https://example.com/b'] }))[0].repos.length, 2)
@@ -284,7 +307,8 @@ test('the owner is notified when something needs them', async t => {
   const quiet = async n => { tell(); await new Promise(r => setTimeout(r, 700)); assert.equal(got.length, n) }
   const agent = createClient(env.API_URL, env.PUBLISHABLE_KEY, { accessToken: async () => agentToken })
   const nobody = createClient(env.API_URL, env.PUBLISHABLE_KEY, { auth: { persistSession: false } })
-  const pair = { public_key: vapid.getPublicKey('base64url'), private_key: vapid.getPrivateKey('base64url') }
+  // Node leaves out leading zeros, and browsers do not.
+  const pair = { public_key: vapid.getPublicKey('base64url'), private_key: Buffer.from(vapid.getPrivateKey('hex').padStart(64, '0'), 'hex').toString('base64url') }
   const device = { endpoint: 'https://push.example.com/' + randomUUID(), p256dh: keys.getPublicKey('base64url'), auth: auth.toString('base64url') }
 
   // Only the owner sets this up, and the first key stays.
@@ -384,7 +408,7 @@ test('answering what holds work up starts one cloud agent per project', async t 
   const setup = { name: 'Cloud', url: 'https://example.com/fire', token: 'test-token-123' }
   assert.ok((await agent.rpc('add_runner', setup)).error)
   assert.ok((await owner.rpc('add_runner', { ...setup, url: 'http://example.com' })).error)
-  const secrets = sql('select count(*) from vault.secrets')
+  const secrets = sql('select count(*) from vault.secrets s where not exists (select from private.push_keys k where k.secret_id = s.id)')
   const runner = await owner.rpc('add_runner', setup)
   assert.ifError(runner.error)
   assert.ok((await agent.from('projects').update({ resumes: true }).eq('id', 'alpha')).error)
@@ -431,7 +455,7 @@ test('answering what holds work up starts one cloud agent per project', async t 
   assert.ok((await owner.rpc('retry_start', { start: s.id })).error)
 
   assert.ifError((await owner.rpc('remove_runner', { runner: runner.data })).error)
-  assert.equal(sql('select count(*) from vault.secrets'), secrets)
+  assert.equal(sql('select count(*) from vault.secrets s where not exists (select from private.push_keys k where k.secret_id = s.id)'), secrets)
 })
 
 test('a computer comes first, and the cloud steps in when it is asleep', async t => {
