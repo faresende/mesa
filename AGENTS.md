@@ -54,7 +54,7 @@ The dry run must list every file in `supabase/migrations/` and the link must poi
 
 ```sh
 npx supabase db push --remote --yes
-npx supabase functions deploy mcp --no-verify-jwt --yes
+npx supabase functions deploy mcp push --no-verify-jwt --yes
 ```
 
 Check: `npx supabase migration list --remote` shows each migration on both sides.
@@ -120,6 +120,7 @@ Tell the owner the page address, the MCP address, what you created and where, wh
 |---|---|
 | `supabase/migrations/` | Tables, and the rules on who may change what |
 | `supabase/functions/mcp/` | The MCP server and its tools |
+| `supabase/functions/push/` | Sends notifications to the owner's devices |
 | `src/`, `public/` | The web page. No framework: `src/app.js` renders, `build.js` bundles it |
 | `computer/` | The program that lets the owner's computer pick work up |
 | `test/` | End-to-end tests against the local stack |

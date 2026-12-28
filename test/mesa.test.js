@@ -1,7 +1,7 @@
 // Runs against the local stack: npx supabase start && npm test
 import { test, before } from 'node:test'
 import assert from 'node:assert/strict'
-import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { createDecipheriv, createECDH, createHash, createPublicKey, hkdfSync, randomBytes, randomUUID, verify } from 'node:crypto'
 import { execSync, spawn } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -253,6 +253,112 @@ const until = async (what, check, seconds = 75) => {
   }
   assert.fail(`gave up waiting for ${what}`)
 }
+
+// What a browser does with a message, from RFC 8291.
+function openPush(body, keys, auth) {
+  const salt = body.subarray(0, 16), sender = body.subarray(21, 86), sealed = body.subarray(86)
+  const derive = (secret, salt, info, size) => Buffer.from(hkdfSync('sha256', secret, salt, info, size))
+  const shared = derive(keys.computeSecret(sender), auth, Buffer.concat([Buffer.from('WebPush: info\0'), keys.getPublicKey(), sender]), 32)
+  const cipher = createDecipheriv('aes-128-gcm', derive(shared, salt, 'Content-Encoding: aes128gcm\0', 16), derive(shared, salt, 'Content-Encoding: nonce\0', 12))
+  cipher.setAuthTag(sealed.subarray(-16))
+  const text = Buffer.concat([cipher.update(sealed.subarray(0, -16)), cipher.final()]).toString()
+  return JSON.parse(text.slice(0, text.lastIndexOf('}') + 1))
+}
+
+test('the owner is notified when something needs them', async t => {
+  const got = [], keys = createECDH('prime256v1'), vapid = createECDH('prime256v1'), auth = randomBytes(16)
+  keys.generateKeys()
+  vapid.generateKeys()
+  let status = 201
+  const server = createServer(async (req, res) => {
+    const parts = []
+    for await (const part of req) parts.push(part)
+    got.push({ headers: req.headers, message: openPush(Buffer.concat(parts), keys, auth) })
+    res.writeHead(status).end()
+  })
+  await new Promise(r => server.listen(0, r))
+  t.after(() => server.close())
+  const until = async (n, what) => { for (let i = 0; i < 100 && got.length < n; i++) await new Promise(r => setTimeout(r, 100)); assert.equal(got.length, n, what); return got.at(-1).message }
+  const me = (await owner.auth.getUser()).data.user.id
+  const tell = () => sql(`update private.news set created_at = now() - interval '1 minute' where user_id = '${me}' and told_at is null; select private.tell()`)
+  const quiet = async n => { tell(); await new Promise(r => setTimeout(r, 700)); assert.equal(got.length, n) }
+  const agent = createClient(env.API_URL, env.PUBLISHABLE_KEY, { accessToken: async () => agentToken })
+  const nobody = createClient(env.API_URL, env.PUBLISHABLE_KEY, { auth: { persistSession: false } })
+  const pair = { public_key: vapid.getPublicKey('base64url'), private_key: vapid.getPrivateKey('base64url') }
+  const device = { endpoint: 'https://push.example.com/' + randomUUID(), p256dh: keys.getPublicKey('base64url'), auth: auth.toString('base64url') }
+
+  // Only the owner sets this up, and the first key stays.
+  for (const client of [agent, nobody]) {
+    assert.ok((await client.rpc('push_key', pair)).error)
+    assert.ok((await client.rpc('add_device', device)).error)
+  }
+  assert.ok((await owner.rpc('add_device', device)).error, 'no key yet')
+  assert.equal((await owner.rpc('push_key')).data, null)
+  assert.equal((await owner.rpc('push_key', pair)).data, pair.public_key)
+  assert.equal((await owner.rpc('push_key', { ...pair, public_key: 'B'.repeat(87) })).data, pair.public_key)
+  assert.ok((await owner.rpc('add_device', { ...device, endpoint: 'http://push.example.com/' })).error)
+  assert.ifError((await owner.rpc('add_device', device)).error)
+  assert.equal((await owner.rpc('has_device', { endpoint: device.endpoint })).data, true)
+  assert.equal((await other.rpc('has_device', { endpoint: device.endpoint })).data, false)
+  await other.rpc('remove_device', { endpoint: device.endpoint })
+  assert.equal(sql(`select server from private.push_keys where user_id = '${me}'`), env.API_URL)
+  // From here the stand-in below plays the push service, and the database reaches the function inside Docker.
+  const local = `http://host.docker.internal:${server.address().port}/`
+  sql(`update private.devices set endpoint = '${local}' where user_id = '${me}'; update private.push_keys set server = 'http://kong:8000' where user_id = '${me}'`)
+
+  // An approval waits for something to look at. A plain to-do and a feature stay quiet.
+  const approval = await log({ title: 'Look at the header' })
+  await log({ type: 'do', title: 'Whenever' })
+  await log({ type: 'feature', title: 'Agents only' })
+  await quiet(0)
+  await call('update_item', { id: approval.id, links: [{ label: 'Preview', url: 'https://example.com' }] })
+  tell()
+  const first = await until(1, 'one approval')
+  assert.deepEqual({ ...first, badge: 0 }, { title: 'To approve, Alpha', body: 'Look at the header', path: `item/${approval.id}`, badge: 0 })
+  assert.ok(first.badge >= 2)
+
+  // The push service can check who sent it.
+  const [, token, k] = got[0].headers.authorization.match(/^vapid t=(.+), ?k=(.+)$/)
+  const [head, claims, signature] = token.split('.')
+  const point = vapid.getPublicKey()
+  const jwk = { kty: 'EC', crv: 'P-256', x: point.subarray(1, 33).toString('base64url'), y: point.subarray(33).toString('base64url') }
+  assert.equal(k, pair.public_key)
+  assert.ok(verify('sha256', Buffer.from(`${head}.${claims}`), { key: createPublicKey({ key: jwk, format: 'jwk' }), dsaEncoding: 'ieee-p1363' }, Buffer.from(signature, 'base64url')))
+  assert.equal(JSON.parse(Buffer.from(claims, 'base64url')).aud, new URL(local).origin)
+
+  // The same item is not told twice, and something already answered is not told at all.
+  await call('update_item', { id: approval.id, title: 'Look at the new header' })
+  const answered = await log({ type: 'decide', title: 'Blue or green?' })
+  await owner.from('items').update({ state: 'done', outcome: 'decided', comment: 'Blue' }).eq('id', answered.id)
+  await quiet(1)
+
+  // Several at once make one notification.
+  await log({ type: 'decide', title: 'Which name?' })
+  await log({ type: 'do', title: 'Buy the domain', blocks: 'The launch' })
+  tell()
+  const both = await until(2, 'two together')
+  assert.equal(both.title, '2 updates in Mesa')
+  assert.equal(both.body, 'Which name?\nBuy the domain')
+
+  // A merge that ended.
+  sql(`insert into public.starts (user_id, project_id, items, state, due_at) values ('${me}', 'alpha', array[${approval.id}], 'started', now());
+    update public.starts set state = 'failed', error = 'The pull request changed after you looked.' where user_id = '${me}' and state = 'started'`)
+  tell()
+  assert.deepEqual({ ...await until(3, 'a failed merge'), badge: 0 }, { title: 'Alpha', body: 'The pull request changed after you looked.', path: `item/${approval.id}`, badge: 0 })
+  sql(`delete from public.starts where user_id = '${me}'`)
+
+  // A message can be taken once, and not by guessing. A device that is gone is forgotten.
+  const used = sql(`select id from private.pushes where user_id = '${me}' and taken_at is not null limit 1`)
+  assert.equal((await nobody.rpc('take_push', { push: used })).data, null)
+  assert.equal((await nobody.rpc('take_push', { push: randomUUID() })).data, null)
+  assert.ok((await nobody.rpc('has_device', { endpoint: local })).error)
+  status = 410
+  await log({ type: 'decide', title: 'Last one?' })
+  tell()
+  await until(4, 'the last one')
+  for (let i = 0; i < 50 && sql(`select count(*) from private.devices where user_id = '${me}'`) !== '0'; i++) await new Promise(r => setTimeout(r, 100))
+  assert.equal(sql(`select count(*) from private.devices where user_id = '${me}'`), '0')
+})
 
 test('answering what holds work up starts one cloud agent per project', async t => {
   const calls = []

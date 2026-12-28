@@ -26,10 +26,10 @@ Create an empty project in the [Supabase dashboard](https://supabase.com/dashboa
 npx supabase login
 npx supabase link YOUR_PROJECT_REF
 npx supabase db push --remote
-npx supabase functions deploy mcp --no-verify-jwt
+npx supabase functions deploy mcp push --no-verify-jwt
 ```
 
-`--remote` matters: without it, `db push` goes to the database on your computer. The function checks sign-ins itself, which is why the gateway's own check is off.
+`--remote` matters: without it, `db push` goes to the database on your computer. The functions do their own checks, which is why the gateway's own check is off.
 
 ## 3. Web page
 
@@ -61,6 +61,8 @@ npx supabase config push
 Then add yourself. In the dashboard, open Authentication, Users, choose Add user, and tick the option that confirms the address. Use a long password.
 
 Open your page and sign in. On a phone, add it to the home screen.
+
+For notifications, open Settings in Mesa and choose Turn on, once on each device. On an iPhone or iPad, open Mesa from its home screen icon first: Safari does not allow them in a tab. The first notification arrives within seconds. There is no key to set up. Titles of items can show on your lock screen.
 
 ## 5. Assistants
 
@@ -97,6 +99,7 @@ curl -s "$SUPABASE_URL/auth/v1/.well-known/jwks.json"                           
 | The MCP address answers 404 | Deploy the function again, from step 2 |
 | No `registration_endpoint` | Run `npx supabase config push` again, or turn on the OAuth server and dynamic client registration in the dashboard under Authentication |
 | `"keys":[]`, or an assistant is refused right after you approve it | Your project still signs with the old shared secret. Switch to an asymmetric key in the dashboard under JWT signing keys |
+| No first notification after you turn them on | Deploy both functions again, from step 2, and check that `supabase/config.jsonc` lists `push`. Then turn notifications off and on |
 | Approving an assistant opens the wrong page | The Site URL is not your page's address. Repeat step 4 |
 
 ## Update
@@ -105,7 +108,7 @@ curl -s "$SUPABASE_URL/auth/v1/.well-known/jwks.json"                           
 git pull
 npm install
 npx supabase db push --remote
-npx supabase functions deploy mcp --no-verify-jwt
+npx supabase functions deploy mcp push --no-verify-jwt
 npm run deploy
 ```
 

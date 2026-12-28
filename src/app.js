@@ -65,6 +65,7 @@ async function load() {
   starts = s.data
   pauses = w.data
   shots = Object.fromEntries(signed.filter(s => s.signedUrl).map(s => [s.path, s.signedUrl]))
+  badge()
 }
 
 // Paused agents can read Mesa and change nothing, and nothing starts.
@@ -311,8 +312,62 @@ function closedView() {
       ${lastStart(i)?.note ? '' : `<button class="button secondary" data-undo="${i.id}">Undo</button>`}</article>`).join('') || '<p class="empty">Nothing closed yet.</p>'}</div>`
 }
 
+// Notifications on this device. A browser only allows them right after a tap, so everything else is ready before it.
+let pushKey = null
+const pushReady = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
+const device = async () => pushReady() ? (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription() : null
+const base64url = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
+async function preparePush() {
+  await navigator.serviceWorker.register('/sw.js')
+  await navigator.serviceWorker.ready
+  let { data, error } = await db.rpc('push_key')
+  if (!data && !error) {
+    const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign'])
+    const [open, secret] = await Promise.all([crypto.subtle.exportKey('raw', pair.publicKey), crypto.subtle.exportKey('jwk', pair.privateKey)]);
+    ({ data, error } = await db.rpc('push_key', { public_key: base64url(open), private_key: secret.d }))
+  }
+  if (error) throw error
+  pushKey = data
+}
+async function pushSection() {
+  const wrap = inner => `<section><h2>Notifications</h2><p class="settings-copy">Mesa tells this device when an agent needs you: something to approve, to decide, or holding up other work. It also tells you when a merge you approved is done or did not work.</p>${inner}</section>`
+  const note = text => wrap(`<p class="settings-copy"><strong>${text}</strong></p>`)
+  if (!pushReady()) return note(/iPhone|iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1
+    ? 'On an iPhone or iPad this works from the Home Screen. In Safari choose Share, then Add to Home Screen. Open Mesa from its icon and come back here.' : 'This browser cannot show notifications.')
+  if (Notification.permission === 'denied') return note('Notifications from Mesa are blocked on this device. Allow them in the settings of the device or browser, then come back here.')
+  try {
+    await preparePush()
+    const here = await device()
+    const on = here && Notification.permission === 'granted' && (await db.rpc('has_device', { endpoint: here.endpoint })).data
+    return wrap(`<ul class="rows"><li><span>This device<span class="meta">${on ? 'On' : 'Off'}</span></span><button class="button secondary" data-push="${on ? 'off' : 'on'}">${on ? 'Turn off' : 'Turn on'}</button></li></ul>`)
+  } catch (e) { return note(`Notifications could not be prepared: ${esc(e.message)}`) }
+}
+async function pushOn() {
+  const registration = await navigator.serviceWorker.getRegistration()
+  const options = { userVisibleOnly: true, applicationServerKey: pushKey }
+  let made
+  try { made = await registration.pushManager.subscribe(options) } catch (e) {
+    // This browser still holds an address made with another key.
+    if (e.name !== 'InvalidStateError') throw e
+    await (await registration.pushManager.getSubscription())?.unsubscribe()
+    made = await registration.pushManager.subscribe(options)
+  }
+  const { endpoint, keys } = made.toJSON()
+  const { error } = await db.rpc('add_device', { endpoint, ...keys })
+  if (error) { await made.unsubscribe(); throw error }
+}
+async function pushOff() {
+  const here = await device()
+  if (!here) return
+  const { error } = await db.rpc('remove_device', { endpoint: here.endpoint })
+  await here.unsubscribe()
+  if (error) throw error
+}
+const badge = () => navigator.setAppBadge?.(waiting(onBoard()).length).catch(() => {})
+
 async function settings() {
-  const grants = (await db.auth.oauth.listGrants()).data ?? []
+  const [{ data }, push] = await Promise.all([db.auth.oauth.listGrants(), pushSection()])
+  const grants = data ?? []
   const removed = projects.filter(p => p.archived)
   const rows = (list, empty) => list.length ? `<ul class="rows">${list.join('')}</ul>` : `<p class="settings-copy">${empty}</p>`
   const small = (label, attr) => `<button class="button secondary" ${attr}>${label}</button>`
@@ -321,6 +376,7 @@ async function settings() {
   return `<header class="page-heading"><h1>Settings</h1></header><div class="settings">
     <section><h2>Appearance</h2>${field('Colour mode', `<select data-theme>${[['system', 'Follow the device'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<option value="${v}"${theme.mode === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`)}
       <label class="check-row"><input type="checkbox" data-still${theme.still ? ' checked' : ''}> Reduce movement</label></section>
+    ${push}
     <section><h2>Pause</h2><p class="settings-copy">Paused agents can read Mesa but not change it, and nothing new starts. Work running on your computer stops, and starts over when you resume.</p>
       <ul class="rows"><li><span>All agents</span>${pauseButton('all')}</li></ul></section>
     <section><h2>Resume work by itself</h2>
@@ -422,7 +478,7 @@ function openItem(id) {
   activeId = id
   detailMode = 'item'
   trigger = document.activeElement
-  if (twoPages()) return draw().then(() => panel.querySelector('#dialog-title')?.focus({ preventScroll: true }))
+  if (twoPages() && i.state !== 'done') return draw().then(() => panel.querySelector('#dialog-title')?.focus({ preventScroll: true }))
   itemDialog.innerHTML = itemDetail(i)
   show(itemDialog)
 }
@@ -498,11 +554,21 @@ async function draw(kept) {
   refreshSections()
 }
 
+// A tapped notification opens Mesa on #item/12.
+async function openLinked() {
+  const id = Number(location.hash.match(/^#item\/(\d+)$/)?.[1])
+  if (!id || !projects.length) return
+  history.replaceState(null, '', '#home')
+  await draw()
+  if (items.some(i => i.id === id)) openItem(id)
+  else say('That item is no longer here.')
+}
 async function refresh() {
   try {
     if ((await db.auth.getSession()).data.session && !authorizationId()) await load()
   } catch (e) { say(`Could not load the latest: ${e.message}`) }
   await draw()
+  await openLinked()
 }
 
 // Runs one change, then shows what the database now holds.
@@ -605,7 +671,7 @@ document.addEventListener('click', async e => {
   if (link && jump(link.dataset.sectionLink, !reduced())) return e.preventDefault()
   const b = e.target.closest('button')
   if (!b) return
-  const { check, approve, choose, discard, undo, revert, pause, open, form, retry, drop, archive, restore, revoke, consent: verdict } = b.dataset
+  const { check, approve, choose, discard, undo, revert, pause, open, form, retry, drop, archive, restore, revoke, push, consent: verdict } = b.dataset
   const setArchived = (id, archived) => db.from('projects').update({ archived }).eq('id', id).select('id')
   if (open) openItem(+open)
   else if (form && b.type === 'button' || form && !b.form) openForm(form, b.dataset.project)
@@ -627,6 +693,12 @@ document.addEventListener('click', async e => {
     const row = { kind: pause, target: b.dataset.target }
     await ('on' in b.dataset ? change(db.from('pauses').delete().match(row).select('kind'), 'Resumed.') : change(db.from('pauses').insert(row).select('kind'), 'Paused.'))
   }
+  else if (push) {
+    b.disabled = true
+    try { await (push === 'on' ? pushOn() : pushOff()); say(push === 'on' ? 'On. A first notification is on its way.' : 'Turned off on this device.') }
+    catch (err) { say(err.name === 'NotAllowedError' ? 'Not turned on: this device did not allow it.' : `That did not work: ${err.message}`) }
+    await draw()
+  }
   else if (drop) await change(db.rpc('remove_runner', { runner: Number(drop) }).then(({ error }) => ({ error })), 'Removed.')
   else if (archive) { location.hash = 'projects'; await change(setArchived(archive, true), 'Removed. Restore it in Settings.') }
   else if (restore) await change(setArchived(restore, false), 'Restored.')
@@ -635,7 +707,7 @@ document.addEventListener('click', async e => {
     b.disabled = true
     const { error } = await db.auth.oauth[verdict + 'Authorization'](authorizationId())
     if (error) say(`That did not work: ${error.message}`)
-  } else if ('signout' in b.dataset) { await db.auth.signOut({ scope: 'local' }); projects = items = runners = starts = pauses = []; newToken = null; await draw() }
+  } else if ('signout' in b.dataset) { await pushOff().catch(() => {}); navigator.clearAppBadge?.().catch(() => {}); await db.auth.signOut({ scope: 'local' }); projects = items = runners = starts = pauses = []; newToken = null; await draw() }
 })
 document.addEventListener('change', e => {
   const id = e.target.dataset.resumes
@@ -676,11 +748,12 @@ addEventListener('hashchange', async e => {
   detailMode = 'project'
   dismiss(itemDialog, true)
   dismiss(formDialog, true)
-  await draw()
+  await (location.hash.startsWith('#item/') ? refresh() : draw())
   if (!stay) main.scrollTop = 0
   panel.scrollTop = 0
   scrollTo(0, 0)
 })
+navigator.serviceWorker?.addEventListener('message', e => { location.hash = e.data.path })
 document.addEventListener('visibilitychange', () => {
   const typing = [...main.querySelectorAll('form[data-form] input')].some(x => x.value)
   if (!document.hidden && !typing) refresh()
