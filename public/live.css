@@ -199,3 +199,13 @@ code{font-family:var(--mono);font-size:.82em;overflow-wrap:anywhere}
 .pull.still .pull-mark{transform:none!important}
 .pull.still~.settling{transition:none}
 @keyframes caret-wait{50%{opacity:.35}}
+
+/* Items put away until a day: the links in an open item, and the list under the others. */
+.dialog-body>.put-away .text-link{min-width:44px;text-align:center}
+.put-away [data-discard]{margin-left:auto}
+.deferred{margin:var(--s8) 0;max-width:var(--text-width)}
+.deferred summary{display:flex;align-items:center;gap:var(--s3);min-height:48px;cursor:pointer;list-style:none;color:var(--muted);font-size:var(--size-note);line-height:var(--line-note)}
+.deferred summary::-webkit-details-marker{display:none}
+.deferred summary::after{content:'';width:8px;height:8px;border:solid var(--muted);border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
+.deferred[open] summary::after{transform:translateY(2px) rotate(225deg)}
+.deferred .text-link{text-decoration:none;min-height:24px;font-weight:550}

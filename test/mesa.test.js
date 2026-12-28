@@ -121,6 +121,29 @@ test('a feature moves through its states', async () => {
   await assert.rejects(call('update_item', { id: (await log()).id, state: 'parked' }))
 })
 
+test('the owner can put an item away until a day', async () => {
+  const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10)
+  const agent = createClient(env.API_URL, env.PUBLISHABLE_KEY, { accessToken: async () => agentToken })
+  const put = (id, change, by = owner) => by.from('items').update(change).eq('id', id).select('deferred_until, state').single()
+  const item = await log({ type: 'do', title: 'Call the printer' })
+  assert.match((await put(item.id, { deferred_until: day(7) }, agent)).error.message, /Only the owner/)
+  assert.equal((await put(item.id, { deferred_until: day(7) })).data.deferred_until, day(7))
+
+  // An agent sees the day, and logging the item again does not bring it back.
+  await log({ type: 'do', title: 'Call the printer today', ref: item.ref })
+  assert.equal((await call('list_items', { project: 'alpha' })).find(i => i.id === item.id).deferred_until, day(7))
+
+  // A deadline still ahead brings it back in time. One that has passed does not stop it.
+  assert.equal((await put(item.id, { due: day(3) })).data.deferred_until, day(3))
+  assert.equal((await put(item.id, { due: day(-3), deferred_until: day(30) })).data.deferred_until, day(30))
+
+  // Answering it, or starting on it, ends that.
+  assert.equal((await put(item.id, { state: 'done', outcome: 'done' })).data.deferred_until, null)
+  const feature = await log({ type: 'feature' })
+  await put(feature.id, { deferred_until: day(7) })
+  assert.equal((await call('update_item', { id: feature.id, state: 'flight' }))[0].deferred_until, null)
+})
+
 test('unsafe links are refused', async () => {
   assert.ok((await owner.from('projects').update({ repos: ['javascript:alert(1)'] }).eq('id', 'alpha')).error)
   assert.equal((await call('set_project', { project: 'alpha', repos: ['https://example.com/a', 'https://example.com/b'] }))[0].repos.length, 2)

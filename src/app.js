@@ -33,7 +33,7 @@ const today = () => new Date().toLocaleDateString('sv')
 const day = d => new Date(d.length === 10 ? d + 'T12:00' : d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 // The notice is a popover: that is the only way to show it above an open sheet.
 function say(text, undo) {
-  notice.innerHTML = `<span>${esc(text)}</span>${undo ? `<button class="button secondary" data-undo="${undo}">Undo</button>` : ''}`
+  notice.innerHTML = `<span>${esc(text)}</span>${undo ? `<button class="button secondary" ${undo}>Undo</button>` : ''}`
   if (notice.matches(':popover-open')) notice.hidePopover()
   notice.showPopover()
   clearTimeout(say.t)
@@ -110,8 +110,9 @@ const viewOf = {
 const LABEL = { approve: 'To approve', do: 'To do', decide: 'Decisions', queued: 'Queued' }
 const inState = (list, state) => list.filter(i => i.state === state)
 const waiting = list => list.filter(i => i.state === 'open').sort(byUrgency)
-const onBoard = () => items.filter(i => active().some(p => p.id === i.project_id))
-const ofProject = p => items.filter(i => i.project_id === p.id)
+const deferred = i => ['open', 'queued'].includes(i.state) && i.deferred_until > today()
+const onBoard = () => items.filter(i => active().some(p => p.id === i.project_id) && !deferred(i))
+const ofProject = p => items.filter(i => i.project_id === p.id && !deferred(i))
 const number = p => String(active().indexOf(p) + 1).padStart(2, '0')
 
 // #home, #home/<view>, #projects, #project/<id>, #project/<id>/<view>, #activity, #closed, #settings
@@ -152,6 +153,16 @@ function dueNote(i) {
 function idleDays(i) {
   const days = Math.floor((Date.now() - new Date(i.updated_at)) / 864e5)
   return days >= IDLE_DAYS && ['open', 'queued'].includes(i.state) && !(i.due > today()) ? days : 0
+}
+// The day is counted on the owner's clock.
+const inDays = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv') }
+const DEFER = [['Tomorrow', 1], ['A week', 7], ['A month', 30]]
+const deferLinks = i => deferred(i) ? `<span>Deferred until ${day(i.deferred_until)}</span><button type="button" class="text-link" data-back="${i.id}">Bring it back</button>`
+  : ['open', 'queued'].includes(i.state) ? `<span>Defer</span>${DEFER.map(([label, n]) => `<button type="button" class="text-link" data-defer="${i.id}" data-days="${n}" aria-label="Defer: ${label.toLowerCase()}">${label}</button>`).join('')}` : ''
+let showDeferred = false
+function deferredList(list, inProject) {
+  const away = list.filter(deferred).sort((a, b) => a.deferred_until.localeCompare(b.deferred_until))
+  return away.length ? `<details class="deferred"${showDeferred ? ' open' : ''}><summary>${away.length} deferred</summary><ul class="rows">${away.map(i => `<li><div><button class="text-link" data-open="${i.id}">${esc(i.title)}</button><span class="meta">${inProject ? '' : esc(projectName(i.project_id)) + ' · '}Back ${day(i.deferred_until)}</span></div><button class="button secondary" data-back="${i.id}" aria-label="Bring back: ${esc(i.title)}">Bring back</button></li>`).join('')}</ul></details>` : ''
 }
 const dropLink = i => `<button type="button" class="text-link" data-discard="${i.id}" aria-label="Drop: ${esc(i.title)}">Drop it</button>`
 // Notes in the margin.
@@ -239,7 +250,7 @@ function home(r) {
   return `<section class="hero" aria-labelledby="home-title"><div class="hero-statement" data-digits="${String(n).length}"><div class="hero-count" aria-hidden="true">${n}</div>
       <h1 id="home-title"><span class="unseen">${n} </span><em class="mark">${n === 1 ? 'item' : 'items'}</em><br><span>${n === 1 ? 'needs' : 'need'} you.</span></h1></div>
       <div class="hero-notes"><p class="meta">${date}</p><button class="button secondary" data-form="item">${icon('add')}Add an item</button></div></section>
-    ${summary(list, r)}${pauseNote()}${trouble(active())}<div class="sheet-rule">${lists(list, r.view)}</div>${r.view || isDuo() ? '' : projectsSection()}`
+    ${summary(list, r)}${pauseNote()}${trouble(active())}<div class="sheet-rule">${lists(list, r.view)}${r.view ? '' : deferredList(items.filter(i => active().some(p => p.id === i.project_id)))}</div>${r.view || isDuo() ? '' : projectsSection()}`
 }
 
 function repositories(p) {
@@ -253,7 +264,7 @@ function project(r) {
   const { p, view } = r, list = ofProject(p)
   return `<div class="page-top"><a class="meta" href="#projects">Back to all projects</a><div class="margin-content"><button class="button secondary" data-form="item" data-project="${esc(p.id)}">${icon('add')}Add an item</button></div></div>
     <header class="page-heading project-page-heading"><p class="meta">Project ${number(p)} / Updated ${day(p.updated_at)}</p><h1>${esc(p.name)}</h1>${view ? '' : `<p class="project-summary">${esc(standing(p))}</p>`}</header>
-    ${summary(list, r)}${pauseNote(p)}${trouble([p])}<div class="sheet-rule">${lists(list, view, true)}</div>
+    ${summary(list, r)}${pauseNote(p)}${trouble([p])}<div class="sheet-rule">${lists(list, view, true)}${view ? '' : deferredList(items.filter(i => i.project_id === p.id), true)}</div>
     ${view ? '' : `<section class="project-agent-section"><div class="agent-line"><p class="agent-intro">Work carried by agents</p>${pauseHere(p)}</div><div class="work-sections">
       <section><h2>In flight</h2>${agentRows(inState(list, 'flight'), 'Nothing in flight.')}</section><section><h2>Queued</h2>${agentRows(inState(list, 'queued'), 'No queued work.')}</section><section><h2>Parked</h2>${agentRows(inState(list, 'parked'), 'Nothing parked.')}</section></div></section>${projectFoot(p)}`}`
 }
@@ -263,7 +274,7 @@ const duoProjects = chosen => `<section id="projects" data-work-section="project
 function duoProject(r) {
   const { p, view } = r, list = ofProject(p)
   return `<div class="duo-project-detail"><a class="duo-back meta" href="#projects">All projects</a><header class="duo-page-heading"><h1>${esc(p.name)}</h1>${view ? '' : `<p>${esc(standing(p))}</p>`}</header>
-    ${summary(list, r)}${pauseNote(p)}${trouble([p])}${lists(list, view, true)}
+    ${summary(list, r)}${pauseNote(p)}${trouble([p])}${lists(list, view, true)}${view ? '' : deferredList(items.filter(i => i.project_id === p.id), true)}
     ${view ? '' : `<section class="duo-agent-work"><div class="agent-line"><h2>Work carried by agents</h2>${pauseHere(p)}</div>${agentGroup(list, 'flight', 'Nothing in flight.', 'inFlight')}${agentGroup(list, 'queued', 'No queued work.', 'queued')}${agentGroup(list, 'parked', 'Nothing parked.', 'parked')}</section>${projectFoot(p)}`}</div>`
 }
 
@@ -434,7 +445,7 @@ function itemDetail(i) {
       ${i.options.length && !done ? choices(i, 'value="decided"', true) : ''}
       ${label && !done ? `<label class="field"><span>${label}</span><textarea name="comment" maxlength="4000" aria-describedby="item-error">${esc(drafts[i.id])}</textarea></label>` : ''}
       <p id="item-error" class="error inline-error" role="alert" hidden></p>
-      ${done || i.type === 'feature' ? `<p class="meta logged">${done ? 'Closed ' + day(i.resolved_at) + '. ' : ''}Logged by ${esc(author(i))}</p>` : ''}${done || idleDays(i) ? '' : `<p class="idle">${dropLink(i)}</p>`}</div>
+      ${done || i.type === 'feature' ? `<p class="meta logged">${done ? 'Closed ' + day(i.resolved_at) + '. ' : ''}Logged by ${esc(author(i))}</p>` : ''}${done ? '' : `<p class="idle put-away">${deferLinks(i)}${idleDays(i) ? '' : dropLink(i)}</p>`}</div>
     ${buttons.length ? `<footer class="dialog-actions"${i.options.length && !done && !drafts[i.id]?.trim() ? ' hidden' : ''}>${buttons.map(button).join('')}</footer>` : ''}</form>`
 }
 // A tall screenshot sits beside the answer, a wide one above it.
@@ -480,7 +491,7 @@ function openItem(id) {
   activeId = id
   detailMode = 'item'
   trigger = document.activeElement
-  if (twoPages() && i.state !== 'done') return draw().then(() => panel.querySelector('#dialog-title')?.focus({ preventScroll: true }))
+  if (twoPages() && i.state !== 'done' && !deferred(i)) return draw().then(() => panel.querySelector('#dialog-title')?.focus({ preventScroll: true }))
   itemDialog.innerHTML = itemDetail(i)
   show(itemDialog)
 }
@@ -588,6 +599,16 @@ async function change(query, done, { undo, after, ready } = {}) {
 
 const next = (i, value, comment) => value === 'reopen' ? { state: i.type === 'feature' ? was[i.id] ?? 'queued' : 'open', outcome: null, comment: null }
   : value in STATE ? { state: value } : { state: 'done', outcome: value, comment }
+// The item leaves its list the way a finished one does, and Undo brings it back.
+async function defer(id, until) {
+  const i = items.find(x => x.id === id), rows = [...main.querySelectorAll('.work-item')].map(x => +x.dataset.item), at = rows.indexOf(id)
+  const back = until && i.due > today() && i.due < until ? i.due : until
+  await change(db.from('items').update({ deferred_until: until }).eq('id', id).eq('updated_at', i.updated_at).select('id'),
+    until ? `Deferred. It comes back ${day(back)}.` : 'It is back.', { undo: until && `data-back="${id}"`, after: () => {
+      if (until && activeId === id) { activeId = rows[at + 1] ?? rows[at - 1] ?? null; if (route().name !== 'home') detailMode = 'project' }
+      dismiss(itemDialog)
+    } })
+}
 async function answer(id, value, fromList, option) {
   const i = items.find(x => x.id === id)
   if (value === 'start') return change(db.rpc('start_item', { item: id }).then(({ error }) => ({ error })), 'Starting. The item shows who picked it up.')
@@ -623,7 +644,7 @@ async function answer(id, value, fromList, option) {
   // Matching updated_at means you never approve something an agent has just changed.
   await change(db.from('items').update(to).eq('id', id).eq('updated_at', i.updated_at).select('id'),
     value === 'reopen' ? 'Reopened.' : finished ? `${OUTCOME[value]}.${value === 'approved' && i.merge_url && !held(i.project_id) ? ' It merges in about a minute.' : !resumes(i) || value === 'withdrawn' ? '' : held(i.project_id) ? ' Work waits until you resume agents.' : ' Work resumes in about a minute.'}` : `Moved to ${STATE[value].toLowerCase()}.`,
-    { undo: finished && id, after, ready })
+    { undo: finished && `data-undo="${id}"`, after, ready })
 }
 
 const FORMS = {
@@ -650,6 +671,7 @@ const FORMS = {
   },
 }
 
+document.addEventListener('toggle', e => { if (e.target.matches?.('.deferred')) showDeferred = e.target.open }, true)
 document.addEventListener('submit', async e => {
   e.preventDefault()
   const f = e.target, buttons = f.querySelectorAll('button')
@@ -675,9 +697,15 @@ document.addEventListener('click', async e => {
   if (link && jump(link.dataset.sectionLink, !reduced())) return e.preventDefault()
   const b = e.target.closest('button')
   if (!b) return
-  const { check, approve, choose, discard, undo, revert, pause, open, form, retry, drop, archive, restore, revoke, push, consent: verdict } = b.dataset
+  const { check, approve, choose, discard, undo, revert, pause, open, form, retry, drop, archive, restore, revoke, push, defer: away, back, consent: verdict } = b.dataset
   const setArchived = (id, archived) => db.from('projects').update({ archived }).eq('id', id).select('id')
   if (open) openItem(+open)
+  else if (away || back) {
+    b.disabled = true
+    try { await defer(+(away ?? back), away ? inDays(+b.dataset.days) : null) }
+    catch (err) { say(`That did not work: ${err.message}`) }
+    finally { b.disabled = false }
+  }
   else if (form && b.type === 'button' || form && !b.form) openForm(form, b.dataset.project)
   else if ('close' in b.dataset) dismiss(b.closest('dialog'))
   else if (check || approve || choose || discard || undo) {
