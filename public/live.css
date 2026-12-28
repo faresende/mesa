@@ -108,6 +108,7 @@ code{font-family:var(--mono);font-size:.82em;overflow-wrap:anywhere}
 /* Start now gets its own line where four buttons do not fit. */
 :root[data-compact=true] .dialog-actions .button[value=start]{flex:1 0 100%}
 @media(max-width:799px){.dialog-actions .button[value=start]{flex:1 0 100%}}
+.dialog-actions .button:is([value=approved],[value='sent back']){flex:1 1 auto}
 .pickup a{color:inherit}
 
 /* An action in a line of text. */
@@ -170,3 +171,4 @@ code{font-family:var(--mono);font-size:.82em;overflow-wrap:anywhere}
 .idle .text-link{min-height:44px}
 .dialog-body>.idle{margin-top:var(--s3);font-size:var(--size-note)}
 .agent-row .meta{display:block}
+.merge-note{margin-top:var(--s3)}

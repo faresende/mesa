@@ -12,6 +12,7 @@ Mesa is my project tracker, connected as the MCP server `mesa`.
   - What you left unfinished or we agreed to do later: type `feature`.
   - What only I can do: type `do`, one action per step, with links. Put commands I have to run in ``` fences.
   - What I need to look at: type `approve`, with a screenshot (`attach_screenshot`). Links must open on my phone, never `localhost` or `127.0.0.1`.
+    When a pull request is ready, set `merge` to its address and newest commit, and say what goes live with it. My approval merges it, so do not ask me again and do not merge it yourself.
   - An open call: type `decide`, with two to four `options` I can tap. Mark one as recommended only when a fact makes it better.
   - If one of these holds up work, say what in `blocks`, and write the next step in the feature that waits. My answer can start an agent that knows only what Mesa says.
 - Update the project's status with `set_project` when it changed.

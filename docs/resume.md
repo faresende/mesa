@@ -15,6 +15,26 @@ When you answer an item that says what it holds up, Mesa can start an agent to c
 
 Both kinds of agent follow [the same instructions](../computer/prompt.md): only continue what was planned, open a pull request, and never merge, deploy, send, spend or delete.
 
+## Approve and merge
+
+An agent can attach one pull request, at one commit, to an item you are asked to approve. The button then says **Approve and merge**.
+
+- Mesa waits a minute, and Undo cancels it. After that your computer merges the pull request with your `gh` sign-in. The cloud never merges.
+- It works for every project in the computer's config file, also when the project is not switched on. Only the repositories listed there can be merged.
+- If anything was pushed after the commit you looked at, nothing is merged and the item says so. GitHub's own rules, such as required checks, still apply.
+- Agents still cannot merge or approve. The computer's program does the merge, before any agent starts.
+- To put a repository live after a merge, add a command for it under `deploy` in the config file. It runs in a fresh clone of the default branch, and only for merges you approved in Mesa:
+
+```json
+"deploy": {
+  "https://github.com/YOU/garden": "npm ci && npm run deploy"
+}
+```
+
+- The item then says "Merged pull request 12. It is live.", or what went wrong. Trying again does not merge twice.
+- If the item also held something up, an agent carries on after that.
+- For Mesa itself, `computer/deploy-mesa.sh` updates the database, the function and the page. Its first lines say what it needs.
+
 ## Pause
 
 - **Pause all agents** is on the Activity page and in Settings. You can also pause one assistant, one computer or one cloud agent in Settings, and all agents in one project on the project's page.
@@ -24,7 +44,7 @@ Both kinds of agent follow [the same instructions](../computer/prompt.md): only 
 
 ## On your computer
 
-You need Node 22 or later, Git, and Claude Code signed in, with Mesa connected.
+You need Node 22 or later, Git, and Claude Code signed in, with Mesa connected. To merge on approval, you also need [`gh`](https://cli.github.com) signed in.
 
 1. Copy `computer/config.example.json` to `~/.config/mesa/config.json`. Fill in your Mesa address and publishable key, and list each project with the repositories to clone.
 2. In Mesa, open Settings, add the computer under **Resume work by itself**, and copy its token.
@@ -36,7 +56,7 @@ How it works, and what it can reach:
 - Its token can take a start and report on it. It cannot read or change items. Remove the computer in Settings to cut it off.
 - Each run gets fresh clones in `~/.config/mesa/runs`, never a folder you work in. They are deleted after 14 days, with their logs.
 - Only the repositories in your config file are cloned. What an item or a project says cannot add one.
-- Claude runs in auto mode as you, without your personal settings. Each run starts on its own branch, and a Git hook refuses pushes to the default branch. Merging, deploying and publishing are refused by rules as well as by the instructions. The rules match how commands are written, so also protect your default branches on GitHub.
+- Claude runs in auto mode as you, without your personal settings. Each run starts on its own branch, and a Git hook refuses pushes to the default branch. For agents, merging, deploying and publishing are refused by rules as well as by the instructions. The rules match how commands are written, so also protect your default branches on GitHub.
 - At most two runs at once, three hours each. Change `atOnce`, `hours`, `command` or `check` in the config file. Another agent works if it takes the prompt as its last argument and can reach Mesa.
 - `~/.config/mesa/log.txt` says what it did. `node computer/mesa-computer.mjs remove` stops it.
 
