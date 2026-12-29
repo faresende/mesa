@@ -73,13 +73,17 @@ async function carriesOn(supabase: any, answer: ReturnType<typeof ok>, item: any
 }
 // deno-lint-ignore no-explicit-any
 async function atWork(supabase: any, answer: ReturnType<typeof ok>, project?: string) {
-  let query = supabase.from('starts').select('project_id, items, state, agent, note, error, started_at, updated_at').gte('updated_at', new Date(Date.now() - 864e5).toISOString()).order('id')
+  let query = supabase.from('starts').select('project_id, items, off, state, agent, note, error, started_at, updated_at').gte('updated_at', new Date(Date.now() - 864e5).toISOString()).order('id')
   if (project) query = query.eq('project_id', project)
   const { data, error } = await query
   if (error) throw new Error(error.message)
+  const { data: pauses } = await supabase.from('pauses').select('target').eq('kind', 'item')
+  const held = (pauses ?? []).map((p: { target: string }) => p.target)
+  if (held.length) answer.content.push({ type: 'text', text: `The owner paused these items: ${held.join(', ')}. Do not work on them, and stop if you are. Only the owner can resume them.` })
   if (!data.length) return answer
-  const lines = data.map((s: Record<string, string> & { items: number[] }) => {
-    const on = `${s.project_id}, items ${s.items.join(', ')}: `, who = s.agent ?? 'an agent', since = s.started_at ?? s.updated_at
+  const lines = data.map((s: Record<string, string> & { items: number[]; off: number[] }) => {
+    const on = `${s.project_id}, items ${(s.items.some((i) => !s.off.includes(i)) ? s.items.filter((i) => !s.off.includes(i)) : s.items).join(', ')}: `, who = s.agent ?? 'an agent', since = s.started_at ?? s.updated_at
+    if (s.state === 'started' && s.items.every((i) => s.off.includes(i))) return on + 'the owner stopped this run.'
     if (s.state === 'waiting' || s.state === 'sent') return on + 'Mesa is about to start an agent, or waits until one can take it.'
     if (s.state === 'finished') return on + `${who} ended its run at ${s.updated_at}.${s.note ? ` ${s.note}` : ''} What it did is in the items and the status of the project.`
     if (s.state === 'failed') return on + `the run failed at ${s.updated_at}${s.error ? `: ${s.error}` : ''}. Mesa may try again. Ask the owner before you take it over.`

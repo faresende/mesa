@@ -106,8 +106,6 @@
 .project-page-heading>.project-summary{grid-column:1;grid-row:3;max-width:none}
 
 .project-agent-section{width:var(--text-width);padding:var(--s8) 0 var(--s12);box-shadow:inset 0 1px var(--line)}
-.work-sections{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s6)}
-.work-sections h2{font-size:var(--size-section);line-height:var(--line-section);margin-bottom:var(--s2)}
 .app-footer{position:relative;box-shadow:inset 0 1px var(--line);padding:var(--s6) 0 var(--s8);align-items:baseline}
 .app-footer a{padding-left:var(--note-inset);min-height:44px;display:inline-flex;align-items:center}
 /* Shared detail presentation. All content stays in one scroll surface. */
@@ -202,7 +200,7 @@ dialog.passive-modal{position:fixed;inset:0;margin:auto;z-index:101}
  
  
  .project-page-heading{display:block}.project-page-heading>h1{margin:var(--s2) 0 var(--s4)}
- .work-sections{grid-template-columns:1fr;gap:var(--s6)}.page-top .button{padding-inline:var(--s2);font-size:var(--size-label)}
+ .page-top .button{padding-inline:var(--s2);font-size:var(--size-label)}
  dialog{width:100%;max-width:100%;height:100dvh;max-height:100dvh;margin:0;outline:0}.dialog-head{padding:var(--s2) var(--s4)}.dialog-body{padding:var(--s6) var(--s4)}
  .dialog-actions{padding:var(--s4) var(--s4) max(var(--s4),env(safe-area-inset-bottom));gap:var(--s4)}.notification{bottom:16px;padding:var(--s4);gap:var(--s2)}
  .hero-statement[data-digits="3"]{--size-count:88px;--line-count:88px}.hero-statement[data-digits="4"]{--size-count:64px;--line-count:64px}
