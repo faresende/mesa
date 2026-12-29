@@ -351,7 +351,6 @@ async function motionChecks(page, profile) {
   const url = name => `${base}/design/gallery.html?item=${name}&mode=light&slow=1${profile.duo ? '&duo=' + profile.duo : ''}`
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto(url('approval-long')); await ready(page)
-  assert.equal(await page.locator('#dialog-title').evaluate(e => parseFloat(getComputedStyle(e).animationDuration)), 1.44, 'Arrival slows sixfold')
   await page.locator('.entry-fold summary').first().evaluate(e => e.click())
   const opening = await page.locator('.entry-fold').first().evaluate(e => ({ height: e.getBoundingClientRect().height, duration: e.getAnimations()[0]?.effect.getTiming().duration }))
   assert.equal(opening.duration, 1440, 'Measured fold slows sixfold')

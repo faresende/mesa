@@ -1,5 +1,6 @@
 /* One 16-unit optical grid, one 2-unit stroke. */
 const icons ={
+ search:'M11 6a5 5 0 1 1-10 0 5 5 0 0 1 10 0M10 10l5 5',
  do:'M1 2h3v3H1zM7 3.5h8M1 11h3v3H1zM7 12.5h8',
  approve:'M1 2h12v9H1zM4 13l3 2 8-10',
  decide:'M0 2h12M0 8h9M0 14h12M11 5l3 3-3 3',
@@ -17,6 +18,11 @@ const icons ={
  arrow:'M1 8h13M10 4l4 4-4 4',
  sendback:'M14 3H5L1 7l4 4M1 7h9c6 0 6 8 0 8H5',
  sun:'M11 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0M8 0v2M8 14v2M0 8h2M14 8h2M2 2l2 2M12 12l2 2M2 14l2-2M12 4l2-2',
- moon:'M14 10A6 6 0 0 1 6 2 6 6 0 1 0 14 10Z'
+ moon:'M14 10A6 6 0 0 1 6 2 6 6 0 1 0 14 10Z',
+ caret:'M0 12L6 4H10L16 12H12.5L8 6L3.5 12Z'
 };
-export function icon(name){return `<svg class="icon${['sun','moon'].includes(name)?' icon-'+name:''}" viewBox="0 0 16 16" aria-hidden="true"><path d="${icons[name]||icons.project}"/></svg>`;}
+export function icon(name){
+ // The caret from the logo, drawn as a filled mark.
+ if(name==='hill')return `<svg class="icon caret-drawing" viewBox="0 0 16 16" aria-hidden="true"><path class="caret-crown" d="${icons.caret}"/></svg>`;
+ return `<svg class="icon${['caret','sun','moon'].includes(name)?' icon-'+name:''}" viewBox="0 0 16 16" aria-hidden="true"><path d="${icons[name]||icons.project}"/></svg>`;
+}

@@ -4,7 +4,7 @@
 
 Mesa is a small project tracker for one person who works with AI agents. You open a page on your phone or computer. Your agents read and write the same list, whichever assistant they run in.
 
-<img src="docs/images/computer.png" alt="The home page with sample data: four items need you, listed as approvals, to-dos and decisions" width="640"> <img src="docs/images/phone.png" alt="The same list on a phone" width="200">
+<img src="docs/images/computer.png" alt="The home page with sample data: a mountain with a layer for each of the seven items that need you, above the approvals and to-dos" width="640"> <img src="docs/images/phone.png" alt="The same list on a phone" width="200">
 
 ## Why
 
@@ -21,7 +21,8 @@ Items can also say whether they are a bug, a new feature, an improvement or upke
 
 ## How it works
 
-- **You** use a web page. It works on a phone, can be added to the home screen, refreshes when you pull down, and has light and dark modes.
+- **You** use a web page. It works on a phone, can be added to the home screen, refreshes when you pull down, and has light and dark modes. The mountain at the top has a layer for each item that needs you, and it shrinks as you answer. Settings has a switch for how much moves.
+- **You can find things.** Search covers open and closed items, projects and agents' work. On a computer, press ? for the keyboard shortcuts.
 - **Your agents** connect over [MCP](https://modelcontextprotocol.io). Claude, Claude Code, Codex and ChatGPT can connect, and so can any client that supports MCP over HTTP with OAuth.
 - **Only you answer.** The database itself refuses an approval, a decision or a comment that comes from an agent's connection. Agents cannot delete anything: items close and projects archive.
 - **It can notify you.** Turn it on in Settings, once per device. Mesa then tells you when an agent needs an approval, a decision or something that holds work up, and when a merge you approved is done or failed. On an iPhone or iPad this works from the home screen icon, with iOS 16.4 or later.

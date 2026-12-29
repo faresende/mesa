@@ -99,7 +99,7 @@ test('app and gallery use one renderer and one presentation interaction module',
   assert.ok(!readFileSync('src/detail.js', 'utf8').includes('document.'))
 })
 test('all seven mineral text inks clear 4.5:1 on both app backgrounds', () => {
-  const css = readFileSync('public/detail.css', 'utf8')
+  const css = readFileSync('public/tokens.css', 'utf8')
   const luminance = hex => [1, 3, 5].map(n => parseInt(hex.slice(n, n + 2), 16) / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((n, v, k) => n + v * [.2126, .7152, .0722][k], 0)
   for (const [mode, bg] of [['light', '#FAFCFE'], ['dark', '#17242F']]) {
     const block = css.match(mode === 'light' ? /:root,\[data-mode=light\]\{([^}]+)/ : /\[data-mode=dark\]\{([^}]+)/)[1]
@@ -174,7 +174,7 @@ test('Defer and Drop share a group with unchanged attributes and word dates', ()
 })
 
 test('all seven head fields clear 7:1 and filled state labels clear 4.5:1', () => {
-  const css = readFileSync('public/detail.css', 'utf8')
+  const css = readFileSync('public/tokens.css', 'utf8')
   const rgb = hex => [1, 3, 5].map(n => parseInt(hex.slice(n, n + 2), 16))
   const lum = values => values.map(v => v / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((n, v, k) => n + v * [.2126, .7152, .0722][k], 0)
   const contrast = (a, b) => (Math.max(lum(a), lum(b)) + .05) / (Math.min(lum(a), lum(b)) + .05)

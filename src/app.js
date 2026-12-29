@@ -6,6 +6,10 @@ import { viewport } from './viewport.js'
 import { itemDetail as renderItemDetail, projectHead, inkIndex } from './detail.js'
 import { installDetailUI } from './detail-ui.js'
 import { addMissingStyles } from './styles.js'
+import { mesaHill } from './hill.js'
+import { motion } from './motion.js'
+import { moments } from './moments.js'
+import { SCOPES, command as keyCommand, find } from './search.js'
 
 /* global SUPABASE_URL, SUPABASE_KEY, STYLES -- filled in by build.js */
 addMissingStyles(document, STYLES)
@@ -13,7 +17,15 @@ const db = createClient(SUPABASE_URL, SUPABASE_KEY)
 const $ = s => document.querySelector(s)
 const root = document.documentElement
 const main = $('#main'), panel = $('#duo-detail'), notice = $('#notification')
-const itemDialog = $('#item-dialog'), formDialog = $('#form-dialog')
+// An old copy of the page can run this script, and it has no such dialog.
+function laterDialog() {
+  const dialog = Object.assign(document.createElement('dialog'), { id: 'utility-dialog' })
+  dialog.setAttribute('aria-labelledby', 'utility-title')
+  document.body.append(dialog)
+  return dialog
+}
+const itemDialog = $('#item-dialog'), formDialog = $('#form-dialog'), utilityDialog = $('#utility-dialog') ?? laterDialog()
+motion.configure(theme)
 
 const KIND = { do: 'To do', approve: 'To approve', decide: 'Decision', feature: 'Feature' }
 const STATE = { flight: 'In flight', queued: 'Queued', parked: 'Parked' }
@@ -31,8 +43,9 @@ const command = text => `<span class="code"><code>${esc(text)}</code><button typ
 const today = () => new Date().toLocaleDateString('sv')
 const day = d => new Date(d.length === 10 ? d + 'T12:00' : d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 // The notice is a popover: that is the only way to show it above an open sheet.
-function say(text, undo) {
-  notice.innerHTML = `<span>${esc(text)}</span>${undo ? `<button class="button secondary" ${undo}>Undo</button>` : ''}`
+function say(text, undo, detail) {
+  notice.innerHTML = `<span class="notice-copy${detail ? '' : ' save-warning'}">${detail ? `<span class="notice-title">${esc(text)}</span><span class="notice-detail">${esc(detail)}</span>` : esc(text)}</span>
+    ${undo ? `<button class="button secondary" ${undo}>Undo</button>` : `<button type="button" class="close-button" data-hush aria-label="Close this message">${icon('close')}</button>`}`
   if (notice.matches(':popover-open')) notice.hidePopover()
   notice.showPopover()
   clearTimeout(say.t)
@@ -46,7 +59,13 @@ const RANK = { approve: 0, do: 1, decide: 2 }
 const byUrgency = (a, b) => (late(b) ? 1 : 0) - (late(a) ? 1 : 0) || RANK[a.type] - RANK[b.type] || (b.blocks ? 1 : 0) - (a.blocks ? 1 : 0)
   || (a.due ?? '9').localeCompare(b.due ?? '9') || a.id - b.id
 
+// Answers show at once and are saved behind them. `pending` holds the saves by item.
+const pending = new Map()
+let edits = 0
+
 async function load() {
+  await Promise.all(pending.values())
+  const at = edits
   const since = new Date(Date.now() - CLOSED_DAYS * 864e5).toISOString()
   const [p, i, r, s, w] = await Promise.all([
     db.from('projects').select().order('created_at').order('id'),
@@ -57,8 +76,10 @@ async function load() {
   ])
   const failed = [p, i, r, s, w].find(x => x.error)
   if (failed) throw failed.error
+  if (at !== edits) return load()
   const paths = i.data.filter(x => x.shot_path && x.state !== 'done').map(x => x.shot_path)
   const signed = paths.length ? (await db.storage.from('shots').createSignedUrls(paths, 3600)).data ?? [] : []
+  if (at !== edits) return load()
   projects = p.data
   items = i.data
   runners = r.data
@@ -129,15 +150,19 @@ function route() {
 // One category at a time, on every list. It lasts until you leave Mesa or tap it again.
 let only = null
 const picked = list => only ? list.filter(i => i.category === only) : list
-const scope = r => picked(r.name === 'project' ? ofProject(r.p) : onBoard())
+const inView = r => picked(r.name === 'project' ? ofProject(r.p) : onBoard())
 const isDuo = () => viewport.state.layout !== 'regular'
 const isSpread = () => viewport.state.layout === 'spread'
 const isPhone = () => !!viewport.state.phone
 const isCompact = () => isDuo() || isPhone()
 const twoPages = () => isSpread() && ['home', 'projects', 'project'].includes(route().name)
 
-function summary(list, r) {
-  return `<nav class="summary${r.p ? ' detail-project-figures' : ''}"${r.p ? ` data-ink="${inkIndex(active().indexOf(r.p))}"` : ''} aria-label="Show only">${tiles(picked(list), r.base, r.view)}</nav>${categories(list, r.view)}`
+const inkOf = id => inkIndex(active().findIndex(p => p.id === id))
+const inkFor = id => `data-ink="${inkOf(id)}"`
+
+// One set of figures for home, each project in a list and a project's own page.
+function summary(list, r, sticky) {
+  return figures(picked(list), r.base, r.view, r.p, sticky) + categories(list, r.view)
 }
 function categories(list, view) {
   const shown = view ? viewOf[view](list) : route().name === 'project' ? list.filter(i => i.state !== 'done') : Object.values(viewOf).flatMap(of => of(list))
@@ -145,17 +170,88 @@ function categories(list, view) {
   return counts.length > 1 || only ? `<div class="categories" role="group" aria-label="Show one category">${counts.map(([c, n]) => `<button type="button" data-only="${c}" aria-pressed="${c === only}">${CATEGORY[c]} <b>${n}</b></button>`).join('')}</div>` : ''
 }
 // Each number opens its list, and closes it when it is already open.
-const tiles = (list, base, view) => Object.entries(viewOf).map(([id, of]) => {
-  const n = of(list).length, on = id === view
-  return `<a class="summary-choice${id === 'queued' ? ' agent-summary' : ''}${n ? '' : ' none'}" href="#${esc(on ? base : base + '/' + id)}" data-filter="${id}"${on ? ' aria-current="true"' : ''}>
-    <span class="summary-number"><b>${n}</b></span><span class="summary-label">${LABEL[id]}</span><span class="summary-short">${id === 'approve' ? 'Approve' : LABEL[id]}</span></a>`
-}).join('')
-const figures = p => `<nav class="figures" aria-label="${esc(p.name)}, by kind">${tiles(ofProject(p), 'project/' + p.id).replaceAll('To approve', 'Approve')}</nav>`
+function figures(list, base, view, p, sticky) {
+  const counts = Object.entries(viewOf).map(([id, of]) => [id, of(list).length])
+  return `<nav class="summary${p ? ' project-figures' : ''}${sticky ? ' project-filter-bar' : ''}" data-many="${counts.some(([, n]) => n > 9)}" aria-label="${p ? esc(p.name) + ', by kind' : 'Show only'}">${counts.map(([id, n]) => `<a class="summary-choice${id === 'queued' ? ' agent-summary' : ''}${n ? '' : ' none'}" href="#${esc(id === view ? base : base + '/' + id)}" data-filter="${id}" data-on="${id === view}"${id === view ? ' aria-current="true"' : ''}>
+    <span class="summary-number"><b data-count="${id}"${p ? ` data-count-project="${esc(p.id)}"` : ''}>${n}</b></span><span class="summary-label">${LABEL[id]}</span></a>`).join('')}</nav>`
+}
+
+// The mountain: a layer of rock for each item that waits for you. It is drawn once its size is known.
+const hillScene = (purpose, p) => `<div class="hill-scene hill-${purpose}" data-hill-purpose="${purpose}" data-hill-project="${esc(p?.id ?? '')}"></div>`
+const layerOf = i => ({ id: i.id, type: i.type, title: i.title, project: i.project_id, blocks: i.blocks, overdue: !!i.due && i.due < today() })
+const signInLayers = Array.from({ length: 12 }, (_, i) => ({ id: 'layer-' + i, type: 'do', title: '', project: i * 3 % 7 }))
+function drawHill(mount, hour) {
+  const { hillPurpose: purpose, hillProject: id } = mount.dataset, r = route()
+  const size = { width: mount.clientWidth, height: mount.clientHeight, hour }
+  if (purpose === 'signin') return mount.innerHTML = mesaHill(signInLayers, { ...size, projects: signInLayers.map((_, i) => ({ id: i })), interactive: false, label: 'A mountain in layers.' })
+  const p = purpose === 'project' ? projects.find(x => x.id === id) : null, list = p ? ofProject(p) : onBoard(), layers = waiting(list).map(layerOf)
+  const view = p ? r.p === p ? r.view : null : r.view
+  mount.dataset.hillEmpty = String(!layers.length)
+  mount.innerHTML = mesaHill(layers, { ...size, projects: active(), filter: view, queued: viewOf.queued(list).map(layerOf),
+    projectInk: p ? inkOf(p.id) : null, start: p ? 16 : parseFloat(mount.closest('.hero')?.style.getPropertyValue('--measured-hill-start')) || undefined,
+    spreadFold: !p && isSpread() && !layers.length ? Math.floor(innerWidth / 2) : null })
+}
+// The number, its words and the mountain share one band, whatever the number is.
+function fitHero() {
+  const hero = $('.hero:not(.clear-landscape)'), statement = hero?.querySelector('.hero-statement'), number = statement?.querySelector('.hero-count'), words = statement?.querySelector('h1')
+  if (!number || !number.offsetWidth) return
+  const box = el => el.getBoundingClientRect(), token = name => parseFloat(getComputedStyle(root).getPropertyValue(name))
+  for (const key of ['fontSize', 'lineHeight', 'width']) number.style[key] = ''
+  Object.assign(statement.style, { gap: 'var(--hero-number-gap)', width: 'max-content', maxWidth: 'none' })
+  const style = getComputedStyle(number), base = parseFloat(style.fontSize), probe = document.createElement('span')
+  probe.className = 'hero-probe'
+  for (const key of ['fontFamily', 'fontSize', 'fontWeight', 'fontVariationSettings', 'fontOpticalSizing', 'letterSpacing']) probe.style[key] = style[key]
+  hero.append(probe)
+  // Room for any number with as many digits, so nothing moves sideways while it counts down.
+  const digits = Math.max(2, number.textContent.trim().length), samples = [number.textContent, ...Array.from({ length: 10 }, (_, i) => String(i).repeat(digits))]
+  const widest = () => Math.ceil(Math.max(...samples.map(v => { probe.textContent = v; return box(probe).width })) / 4) * 4
+  const gap = Math.max(16, token('--hero-number-gap') || 0), hillGap = token('--hero-hill-gap') || 12, width = box(hero).width
+  const room = width * (token(width < 600 ? '--hero-copy-share' : '--hero-copy-wide-share') || .5) - (box(statement).left - box(hero).left) - hillGap - box(words).width - gap
+  let max = widest()
+  if (max > room) {
+    const size = Math.floor(Math.max(base * .55, base * room / max) / 4) * 4 + 'px'
+    probe.style.fontSize = number.style.fontSize = number.style.lineHeight = size
+    max = widest()
+  }
+  number.style.width = max + 4 + 'px'
+  statement.style.gap = gap + 'px'
+  probe.remove()
+  // Digits can reach past their box, so the gap is measured between the letters.
+  const ink = el => { const range = document.createRange(); range.selectNodeContents(el); return range.getBoundingClientRect() }
+  const between = ink(words).left - ink(number).right
+  if (between < 12) statement.style.gap = gap + 12 - between + 'px'
+  hero.style.setProperty('--measured-hill-start', box(statement).right - box(hero).left + hillGap + 'px')
+}
+// A 44px target reaches below the last line of a title, so the note under it is placed from the letters.
+function fitTitles() {
+  for (const title of document.querySelectorAll('.work-item .item-title')) {
+    title.style.removeProperty('--title-flow-adjust')
+    const row = title.closest('.work-item'), text = title.querySelector('.title-text'), notes = row.querySelector('.approval-notes, .annotation')
+    if (!isCompact() || !notes) continue
+    const range = document.createRange()
+    range.selectNodeContents(text)
+    title.style.setProperty('--title-flow-adjust', 4 - (notes.getBoundingClientRect().top - range.getBoundingClientRect().bottom) + 'px')
+  }
+}
+function refreshHills() {
+  const now = new Date(), hour = now.getHours() + now.getMinutes() / 60
+  root.style.setProperty('--hero-sky', `var(--sky-${mesaHill.period(hour)})`)
+  fitHero()
+  fitTitles()
+  document.querySelectorAll('[data-hill-purpose]').forEach(mount => {
+    const id = mount.contains(document.activeElement) && document.activeElement.dataset.item
+    drawHill(mount, hour)
+    const layers = [...mount.querySelectorAll('.hill-layer')], here = id && (layers.find(g => g.dataset.item === id) ?? layers[0])
+    if (!here) return
+    layers.forEach(g => g.setAttribute('tabindex', g === here ? '0' : '-1'))
+    here.focus({ preventScroll: true })
+  })
+}
 
 const author = i => [i.logged_by || 'You', day(i.created_at)].join(', ')
 function dueNote(i) {
   if (!i.due) return ''
-  if (i.due < today()) return `<p class="due is-overdue"><s>${day(i.due)}</s> <strong>overdue</strong></p>`
+  if (i.due < today()) return `<p class="due is-overdue">Overdue · ${day(i.due)}</p>`
   return `<p class="due">Due ${i.due === today() ? 'today' : day(i.due)}</p>`
 }
 // What waits for you, and the backlog. Work an agent carries, work you parked and a date still to come are left alone.
@@ -178,9 +274,9 @@ const dropLink = i => `<button type="button" class="text-link" data-discard="${i
 function annotation(i, compact) {
   const parts = [dueNote(i), i.blocks && `<p class="blocker">Holds up: ${esc(i.blocks)}</p>`, nothingToSee(i) && '<p>No screenshot yet</p>',
     idleDays(i) && `<p class="idle">Idle for ${idleDays(i)} days ${dropLink(i)}</p>`,
-    !compact && i.type !== 'feature' && `<p class="agent-note">${esc(author(i))}</p>`].filter(Boolean)
+    !compact && `<p class="agent-note">${esc(author(i))}</p>`].filter(Boolean)
   if (!parts.length) return ''
-  return `<aside class="annotation" aria-label="Notes for ${esc(i.title)}">${parts.join('')}</aside>`
+  return `<aside class="annotation ${i.due || i.blocks || i.type === 'decide' ? 'attention-note' : 'quiet-note'}" aria-label="Notes for ${esc(i.title)}">${parts.join('')}</aside>`
 }
 
 // A link to someone's own machine does not open on your phone.
@@ -189,31 +285,31 @@ const linksOf = i => i.links.filter(l => /^https?:\/\//.test(l?.url) && URL.canP
 const approveText = i => i.merge_url ? 'Approve and merge' : 'Approve'
 const nothingToSee = i => i.type === 'approve' && !shots[i.shot_path] && !linksOf(i).some(l => !isLocal(l.url))
 
-// Only a to-do has a mark. Approvals and decisions have buttons that say what they do.
-const check = i => `<span class="check-anchor">${i.type === 'do' ? `<button class="item-check" role="checkbox" aria-checked="false" data-check="${i.id}" aria-label="Mark done: ${esc(i.title)}"><svg class="check-glyph" viewBox="0 0 24 24" aria-hidden="true"><path class="check-outline" d="M1 1H23V23H1Z"/><path class="check-tick" d="M5 12L10 17L20 6"/></svg></button>` : ''}</span>`
+// Only a to-do has a mark. Approvals open, so nobody approves what they have not seen.
+const check = i => `<span class="check-anchor"><button class="item-check" role="checkbox" aria-checked="false" data-check="${i.id}" aria-label="Mark done: ${esc(i.title)}"><svg class="check-glyph" viewBox="0 0 24 24" aria-hidden="true"><path class="check-outline" d="M1 1H23V23H1Z"/><path class="check-tick" d="M5 12L10 17L20 6"/></svg></button></span>`
 
 // One tap answers. In the list the marks stand where a to-do has its box.
 const choices = (i, attr, notes) => `<div class="choices">${i.options.map(o => `<button class="choice" ${attr} data-option="${esc(o.label)}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle class="dot" cx="12" cy="12" r="5"/></svg><span>${esc(o.label)}${notes && o.note ? `<small>${esc(o.note)}</small>` : ''}</span>${o.recommended ? '<em>Recommended</em>' : ''}</button>`).join('')}</div>`
 
 function row(i, inProject) {
-  const shot = i.type === 'approve' && shots[i.shot_path], chosen = i.id === activeId && isSpread()
-  const note = annotation(i, isCompact())
-  const why = i.detail && !isCompact()
-  const action = i.type === 'decide' ? i.options.length ? choices(i, `data-choose="${i.id}"`) : `<div class="decision-options"><button class="button secondary" data-open="${i.id}">Write your answer</button></div>`
-    : i.type === 'approve' ? `<div class="decision-options">${shot ? `<button class="button" data-approve="${i.id}" aria-label="${approveText(i)}: ${esc(i.title)}">${approveText(i)}</button>` : ''}<button class="button secondary" data-open="${i.id}">Review it</button></div>`
-    : ''
-  return `<article class="work-item${note ? ' has-list-note' : ''}${shot ? ' has-proof' : ''}${chosen ? ' is-selected' : ''}" data-item="${i.id}"${inProject && !i.category ? ' data-project-context="true"' : ''}>
-    ${inProject && !i.category ? '' : `<p class="list-project">${[!inProject && esc(projectName(i.project_id)), CATEGORY[i.category]].filter(Boolean).join(' · ')}</p>`}
-    <h3 class="item-title">${check(i)}<button class="text-trigger" data-open="${i.id}"${chosen ? ' aria-current="true"' : ''}><span class="title-text">${i.type === 'do' || i.options.length ? withArrow(i.title) : esc(i.title)}</span></button></h3>
+  const shot = i.type === 'approve' && shots[i.shot_path], chosen = i.id === activeId && twoPages(), compact = isCompact()
+  const note = annotation(i, compact), beside = shot && compact
+  const why = i.type !== 'do' && i.detail && !compact
+  const action = i.type !== 'decide' ? '' : i.options.length ? choices(i, `data-choose="${i.id}"`) : `<div class="decision-options"><button class="button secondary" data-open="${i.id}">Write your answer</button></div>`
+  const label = [!inProject && esc(projectName(i.project_id)), CATEGORY[i.category]].filter(Boolean).join(' · ')
+  return `<article class="work-item${note ? ' has-list-note' : ''}${shot ? ' has-proof' : ''}${chosen ? ' is-selected' : ''}" data-list-item="${i.id}" data-kind="${i.type}" ${inkFor(i.project_id)}${label ? '' : ' data-project-context="true"'}>
+    ${label ? `<p class="list-project">${label}</p>` : ''}
+    ${beside ? '<div class="approval-list-copy">' : ''}<h3 class="item-title">${i.type === 'do' ? check(i) : ''}<button class="text-trigger" data-open="${i.id}"${chosen ? ' aria-current="true"' : ''}><span class="title-text">${withArrow(i.title)}</span></button></h3>
+    ${beside ? `<div class="approval-notes"><p class="approval-author meta">${esc(author(i))}</p>${note}</div></div>` : ''}
     ${shot ? `<button class="approval-evidence" data-open="${i.id}" aria-label="Open the screenshot: ${esc(i.title)}"><img class="approval-thumbnail" src="${esc(shot)}" alt=""></button>` : ''}
-    ${note}${why || action ? `<div class="item-body">${why ? `<p>${esc(brief(i.detail))}</p>` : ''}${action}</div>` : ''}
+    ${beside ? '' : note}${why || action ? `<div class="item-body">${why ? `<p>${esc(brief(i.detail))}</p>` : ''}${action}</div>` : ''}
   </article>`
 }
 // The arrow stays on the line of the last letters.
-const withArrow = title => title.replace(/^([^]*?)(\S{1,12})\s*$/u, (_, start, end) => `${esc(start)}<span class="title-end">${esc(end)}${icon('arrow')}</span>`)
+const withArrow = title => title.replace(/^([^]*?)(\S{1,12})\s*$/u, (_, start, end) => `${esc(start)}<span class="title-tail">${esc(end)}${icon('arrow')}</span>`)
 // One or two sentences for the list. The whole text is in the item.
 function brief(text) {
-  const plain = text.replace(/```[^]*?```/g, ' ').replace(/`/g, '').replace(/\s+/g, ' ').trim()
+  const plain = text.replace(/```[^]*?```/g, ' ').replace(/`/g, '').replace(/^\s*[-*•]\s+/gm, '').replace(/\s+/g, ' ').trim()
   return plain.length <= 160 ? plain : plain.slice(0, 160).replace(/\s\S*$/, '') + '…'
 }
 
@@ -227,58 +323,69 @@ const agentGroup = (list, state, empty, name) => `<section class="agent-group"><
 const trouble = list => starts.filter(s => s.state === 'failed' && list.some(p => p.id === s.project_id)).map(s => `<div class="trouble" role="alert">
   <p>Work on ${esc(projectName(s.project_id))} did not get done. ${esc(s.error)}</p><button class="button secondary" data-retry="${s.id}">Try again</button></div>`).join('')
 
+const sectionCount = (kind, n, p) => `<span class="meta section-count" data-count="${kind}"${p ? ` data-count-project="${esc(p.id)}"` : ''}>${n}</span>`
+const showAll = p => `<div class="filter-caption"><a href="#${p ? 'project/' + esc(p.id) : 'home'}">Show everything</a></div>`
+// `inProject` is the project itself.
 function ownerSections(list, view, inProject) {
   const ids = { approve: 'to-approve', do: 'to-do', decide: 'decisions' }
   const empty = { do: 'Nothing to do right now.', approve: 'Nothing to approve right now.', decide: 'No open decisions.' }
-  const kinds = view ? [view] : Object.keys(ids).filter(k => viewOf[k](list).length)
+  const kinds = view ? [view] : Object.keys(ids).filter(k => !only || viewOf[k](list).length)
   return kinds.map(kind => {
     const rows = viewOf[kind](list)
-    return `<section id="${ids[kind]}" class="owner-section" data-work-section="${kind}"><div class="section-title"><h2>${LABEL[kind]}</h2><span class="meta section-count">${rows.length}</span></div>
-      ${rows.map(i => row(i, inProject)).join('') || `<p class="empty">${empty[kind]}</p>`}</section>`
-  }).join('') || (only ? '' : '<section class="owner-section"><p class="empty">Nothing needs you right now.</p></section>')
+    return `<section id="${ids[kind]}" class="owner-section" data-work-section="${kind}"><div class="section-title"><h2>${LABEL[kind]}</h2>${sectionCount(kind, rows.length, inProject)}${view ? showAll(inProject) : ''}</div>
+      ${rows.map(i => row(i, inProject)).join('') || `<p class="empty empty-filter">${icon('hill')}${empty[kind]}</p>`}</section>`
+  }).join('')
 }
-function queuedSection(list, inProject) {
+function queuedSection(list, inProject, view) {
   const groups = inProject ? agentRows(viewOf.queued(list), 'No queued work.') : active().map(p => [p, viewOf.queued(list.filter(i => i.project_id === p.id))]).filter(([, l]) => l.length)
-    .map(([p, l]) => `<article class="queued-project"><h3><a href="#project/${esc(p.id)}">${esc(p.name)}</a></h3>${agentRows(l)}</article>`).join('') || '<p class="empty">No queued work.</p>'
-  return `<section id="queued" class="queued-section" data-work-section="queued"><div class="section-title"><h2>Queued with agents</h2><span class="meta section-count">${viewOf.queued(list).length}</span></div>${groups}</section>`
+    .map(([p, l]) => `<article class="queued-project" ${inkFor(p.id)}><h3><a href="#project/${esc(p.id)}">${esc(p.name)}</a></h3>${agentRows(l)}</article>`).join('') || '<p class="empty">No queued work.</p>'
+  return `<section id="queued" class="queued-section" data-work-section="queued"><div class="section-title"><h2>Queued with agents</h2>${sectionCount('queued', viewOf.queued(list).length, inProject)}${view ? showAll(inProject) : ''}</div>${groups}</section>`
 }
 // Home leaves queued work to its own list, except when you ask for one category.
-const lists = (list, view, inProject) => view === 'queued' ? queuedSection(list, inProject) : ownerSections(list, view, inProject) + (only && !view && !inProject && viewOf.queued(list).length ? queuedSection(list) : '')
+const lists = (list, view, inProject) => view === 'queued' ? queuedSection(list, inProject, view) : ownerSections(list, view, inProject) + (only && !view && !inProject && viewOf.queued(list).length ? queuedSection(list) : '')
 
 const standing = p => p.stand || 'No status yet. The next assistant to work on it can write one.'
-const projectColumn = p => `<article class="project-column">
+const ownFigures = (p, sticky) => figures(ofProject(p), 'project/' + p.id, null, p, sticky)
+const projectColumn = p => `<article class="project-column" ${inkFor(p.id)}>
     <div class="project-heading"><a href="#project/${esc(p.id)}"><h3>${esc(p.name)}</h3><span class="mono">${number(p)}</span></a></div>
-    <p class="project-stand">${esc(standing(p))}</p>${figures(p)}${paused('project', p.id) ? '<p class="meta">Agents paused</p>' : ''}${agentGroup(ofProject(p), 'flight', 'Nothing in flight.', 'inFlight')}</article>`
+    <div class="project-summary"><p class="project-stand">${esc(standing(p))}</p>${paused('project', p.id) ? '<p class="meta">Agents paused</p>' : ''}</div>${ownFigures(p)}${agentGroup(ofProject(p), 'flight', 'Nothing in flight.', 'inFlight')}</article>`
 const projectsSection = alone => `<section class="projects-section" id="projects" data-work-section="projects"><div class="section-title">${alone ? '<h1>Projects</h1>' : '<h2>Across the projects</h2>'}<button class="button secondary" data-form="project">${icon('add')}New project</button></div>
-    <div class="project-grid">${active().map(projectColumn).join('')}</div></section>`
+    <div class="project-grid">${active().map(projectColumn).join('') || '<p class="empty">No projects yet. Start with New project.</p>'}</div></section>`
 
 function home(r) {
-  const list = onBoard(), n = waiting(list).length
-  const date = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
-  return `<section class="hero" aria-labelledby="home-title"><div class="hero-statement" data-digits="${String(n).length}"><div class="hero-count" aria-hidden="true">${n}</div>
-      <h1 id="home-title"><span class="unseen">${n} </span><em class="mark">${n === 1 ? 'item' : 'items'}</em><br><span>${n === 1 ? 'needs' : 'need'} you.</span></h1></div>
-      <div class="hero-notes"><p class="meta">${date}</p><button class="button secondary" data-form="item">${icon('add')}Add an item</button></div></section>
-    ${summary(list, r)}${pauseNote()}${trouble(active())}<div class="sheet-rule">${lists(picked(list), r.view)}${r.view ? '' : deferredList(items.filter(i => active().some(p => p.id === i.project_id)))}</div>${r.view || isDuo() ? '' : projectsSection()}`
+  const list = onBoard(), n = waiting(list).length, away = deferredList(items.filter(i => active().some(p => p.id === i.project_id)))
+  // Nothing waits: the landscape takes the page.
+  if (!n && !r.view && !only) return `<div class="home-sheet is-clear">${pauseNote()}${trouble(active())}<section class="hero clear-landscape" aria-labelledby="home-title">${hillScene('home')}<div class="hero-count" data-count="total">0</div>
+      <h1 id="home-title" class="clear-title"><span>Nothing </span><span>needs you.</span></h1><div class="clear-foot">${figures(list, r.base, null)}<button class="button secondary" data-form="item">${icon('add')}${active().length ? 'Add an item' : 'Create your first project'}</button></div></section>${away}</div>`
+  return `<div class="home-sheet"><section class="hero" aria-labelledby="home-title">${hillScene('home')}<div class="hero-statement" data-digits="${String(n).length}"><div class="hero-count" data-count="total" aria-hidden="true">${n}</div>
+      <h1 id="home-title"><span class="unseen">${n || ''} </span><em class="mark inserted">${!n ? 'Nothing' : n === 1 ? 'item' : 'items'}${icon('caret')}</em><br><span class="need-line">${n < 2 ? 'needs' : 'need'} you.</span></h1></div></section>
+    ${summary(list, r)}${pauseNote()}${trouble(active())}<div class="sheet-rule">${lists(picked(list), r.view)}${r.view ? '' : away}</div>${r.view || isDuo() ? '' : projectsSection()}</div>`
 }
 
 const pauseHere = p => paused('all') ? '' : pauseButton('project', p.id, 'Pause agents here')
 const projectFoot = p => `<section class="after"><button class="button secondary" data-archive="${esc(p.id)}">Remove ${esc(p.name)} from the board</button></section>`
 
+const clearProject = (p, list, view) => !view && !only && !waiting(list).length
+// The lists of one project, or a quiet line when your part is clear.
+const projectLists = (p, list, view) => (clearProject(p, list, view) ? '<div class="project-clear"><h2>Nothing needs you here.</h2></div>' : lists(picked(list), view, p))
+  + (view ? '' : deferredList(items.filter(i => i.project_id === p.id), true))
+
 function project(r) {
   const { p, view } = r, list = ofProject(p)
-  return `<div class="page-top"><a class="meta" href="#projects">Back to all projects</a><div class="margin-content"><button class="button secondary" data-form="item" data-project="${esc(p.id)}">${icon('add')}Add an item</button></div></div>
+  return `<div class="project-sheet" ${inkFor(p.id)}><div class="page-top"><a class="meta" href="#projects">Back to all projects</a></div>
     ${detailProjectHead(p)}
-    ${summary(list, r)}${pauseNote(p)}${trouble([p])}<div class="sheet-rule">${lists(picked(list), view, true)}${view ? '' : deferredList(items.filter(i => i.project_id === p.id), true)}</div>
+    ${summary(list, r, true)}${pauseNote(p)}${trouble([p])}<div class="sheet-rule">${projectLists(p, list, view)}</div>
     ${view ? '' : `<section class="project-agent-section"><div class="agent-line"><p class="agent-intro">Work carried by agents</p>${pauseHere(p)}</div><div class="work-sections">
-      <section><h2>In flight</h2>${agentRows(inState(picked(list), 'flight'), 'Nothing in flight.')}</section><section><h2>Queued</h2>${agentRows(inState(picked(list), 'queued'), 'No queued work.')}</section><section><h2>Parked</h2>${agentRows(inState(picked(list), 'parked'), 'Nothing parked.')}</section></div></section>${projectFoot(p)}`}`
+      <section><h2>In flight</h2>${agentRows(inState(picked(list), 'flight'), 'Nothing in flight.')}</section><section><h2>Queued</h2>${agentRows(inState(picked(list), 'queued'), 'No queued work.')}</section><section><h2>Parked</h2>${agentRows(inState(picked(list), 'parked'), 'Nothing parked.')}</section></div></section>${projectFoot(p)}`}</div>`
 }
 
 const duoProjects = chosen => `<section id="projects" data-work-section="projects"><header class="duo-page-heading"><h1>Projects <span class="meta">${active().length}</span></h1><button class="button secondary" data-form="project">${icon('add')}New project</button></header>
-  ${active().map(p => `<article class="duo-project-row"${isSpread() && p === chosen ? ' aria-current="page"' : ''}><h2><a href="#project/${esc(p.id)}">${esc(p.name)}</a></h2><p>${esc(standing(p))}</p>${figures(p)}</article>`).join('')}</section>`
+  <div class="duo-project-list">${active().map(p => `<article class="duo-project-row" ${inkFor(p.id)}${isSpread() && p === chosen ? ' aria-current="page"' : ''}><a href="#project/${esc(p.id)}" class="project-heading-link"><span class="meta">${number(p)}</span><h2>${esc(p.name)}</h2></a><p>${esc(standing(p))}</p></article>${ownFigures(p, isSpread() && p === chosen)}`).join('') || '<p class="empty">No projects yet. Start with New project.</p>'}</div></section>`
 function duoProject(r) {
   const { p, view } = r, list = ofProject(p)
-  return `<div class="duo-project-detail"><a class="duo-back meta" href="#projects">All projects</a>${detailProjectHead(p)}
-    ${summary(list, r)}${pauseNote(p)}${trouble([p])}${lists(picked(list), view, true)}${view ? '' : deferredList(items.filter(i => i.project_id === p.id), true)}
+  // On the open Duo the figures of this project are on the left page.
+  return `<div class="duo-project-detail" ${inkFor(p.id)}><a class="duo-back meta" href="#projects">All projects</a>${detailProjectHead(p)}
+    ${isSpread() ? categories(list, view) : summary(list, r, true)}${pauseNote(p)}${trouble([p])}${projectLists(p, list, view)}
     ${view ? '' : `<section class="duo-agent-work"><div class="agent-line"><h2>Work carried by agents</h2>${pauseHere(p)}</div>${agentGroup(picked(list), 'flight', 'Nothing in flight.', 'inFlight')}${agentGroup(picked(list), 'queued', 'No queued work.', 'queued')}${agentGroup(picked(list), 'parked', 'Nothing parked.', 'parked')}</section>${projectFoot(p)}`}</div>`
 }
 
@@ -323,8 +430,8 @@ document.addEventListener('toggle', e => { if (e.target.dataset?.key) unfolded[e
 
 function closedView() {
   const list = inState(onBoard(), 'done').sort((a, b) => b.resolved_at.localeCompare(a.resolved_at))
-  return `${activityHead('closed')}<div class="closed-list">${list.map(i => `<article class="closed-row"><div>
-      <span class="meta">${esc(projectName(i.project_id))}</span><button class="text-trigger" data-open="${i.id}"><h2>${esc(i.title)}</h2></button>
+  return `${activityHead('closed')}<div class="closed-list">${list.map(i => `<article class="closed-row" ${inkFor(i.project_id)}><div>
+      <span class="meta project-label">${esc(projectName(i.project_id))}</span><button class="text-trigger" data-open="${i.id}"><h2>${withArrow(i.title)}</h2></button>
       <span class="meta">${OUTCOME[i.outcome]} · ${day(i.resolved_at)}</span>${i.comment ? `<p>${esc(brief(i.comment))}</p>` : ''}${pickup(i)}</div>
       ${lastStart(i)?.note ? '' : `<button class="button secondary" data-undo="${i.id}">Undo</button>`}</article>`).join('') || '<p class="empty">Nothing closed yet.</p>'}</div>`
 }
@@ -391,8 +498,10 @@ async function settings() {
   const field = (label, input) => `<label class="field"><span>${label}</span>${input}</label>`
   const seen = r => r.kind === 'cloud' ? 'Cloud · ' + esc(new URL(r.url).host) : !r.seen_at ? 'Computer · not set up yet' : awake(r) ? 'Computer · ' + (r.can.length ? 'awake' : 'awake, agent signed out') : 'Computer · last seen ' + day(r.seen_at)
   return `<header class="page-heading"><h1>Settings</h1></header><div class="settings">
-    <section><h2>Appearance</h2>${field('Colour mode', `<select data-theme>${[['system', 'Follow the device'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<option value="${v}"${theme.mode === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`)}
-      <label class="check-row"><input type="checkbox" data-still${theme.still ? ' checked' : ''}> Reduce movement</label></section>
+    <section><h2>Appearance</h2>${field('Colour mode', `<select data-theme>${[['system', 'Follow the device'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<option value="${v}"${theme.mode === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`)}</section>
+    <section><h2>Movement</h2>${field('How much moves', `<select data-movement-choice aria-describedby="movement-hint">${[['full', 'Full'], ['calm', 'Calm'], ['none', 'None']].map(([v, l]) => `<option value="${v}"${motion.mode() === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`)}
+      <p class="meta" id="movement-hint">Full moves the mountain. Calm keeps the ticks and the counting. Until you choose, the setting of this device decides.</p>
+      <label class="check-row"><input type="checkbox" data-sounds${theme.sounds ? ' checked' : ''}><span class="drawn-check" aria-hidden="true">${icon('done')}</span><span>Play small sounds</span></label></section>
     ${push}
     <section><h2>Pause</h2><p class="settings-copy">Paused agents can read Mesa but not change it, and nothing new starts. Work running on your computer stops, and starts over when you resume.</p>
       <ul class="rows"><li><span>All agents</span>${pauseButton('all')}</li></ul></section>
@@ -407,11 +516,12 @@ async function settings() {
         ${field('Its token, stored encrypted', '<input name="token" type="password" required minlength="8" maxlength="500" autocomplete="off">')}<button class="button secondary">Add</button></form></section>
     <section><h2>Connect an assistant</h2><p>Add this address as a custom connector or MCP server. You sign in and approve it once.</p>${command(SUPABASE_URL + '/functions/v1/mcp')}
       ${rows(grants.map(g => `<li><span>${esc(g.client.name)}<span class="meta">Since ${day(g.granted_at)}${paused('client', g.client.id) ? ' · paused' : ''}</span></span>${pauseButton('client', g.client.id)}${small('Disconnect', `data-revoke="${esc(g.client.id)}"`)}</li>`), 'None connected yet.')}</section>
+    <section><h2>Keyboard</h2><p class="settings-copy">Press / to search and ? to see every shortcut.</p>${small('Keyboard shortcuts', 'data-help')}</section>
     <section><h2>Removed projects</h2>${rows(removed.map(p => `<li><span>${esc(p.name)}</span>${small('Restore', `data-restore="${esc(p.id)}"`)}</li>`), 'None. A removed project keeps its items and can come back.')}</section>
     <section>${small('Sign out', 'data-signout')}</section></div>`
 }
 
-const signIn = () => `<section class="signin"><div class="signin-art"><img class="symbol dark-logo" src="/logo/symbol.svg" alt="" width="104" height="104"><h1>Sign in<br>to <em class="mark">Mesa.</em></h1></div>
+const signIn = () => `<section class="signin"><div class="signin-art">${hillScene('signin')}<h1>Sign in<br>to <em class="mark">Mesa.</em></h1></div>
   <form class="signin-form" data-form="signin"><label class="field"><span>Email</span><input name="email" type="email" autocomplete="username" required></label>
   <label class="field"><span>Password</span><input name="password" type="password" autocomplete="current-password" required></label>
   <p></p><button class="button">Sign in</button></form></section>`
@@ -430,8 +540,9 @@ const authorizationId = () => location.pathname === '/oauth/consent' && new URLS
 // The app supplies data and capabilities; the offline gallery uses this same renderer.
 function detailProjectHead(p) {
   const list = ofProject(p)
-  return projectHead(p, { projectIndex: active().indexOf(p), updatedLabel: day(p.updated_at), held: held(p.id),
+  const head = projectHead(p, { projectIndex: active().indexOf(p), updatedLabel: day(p.updated_at), held: held(p.id),
     counts: Object.fromEntries(Object.keys(STATE).map(state => [state, inState(list, state).length])) })
+  return head.replace('class="detail-project-head', 'class="project-banner detail-project-head').replace('</header>', hillScene('project', p) + '</header>')
 }
 function itemDetail(i) {
   const run = lastStart(i)
@@ -453,52 +564,108 @@ function mountDetail(kept) {
   else panel.innerHTML = i ? itemDetail(i) : '<div class="duo-rest"><h2>All clear.</h2><p>Nothing here needs you.</p></div>'
 }
 
-const reduced = () => theme.still || matchMedia('(prefers-reduced-motion: reduce)').matches
-installDetailUI(document, { still: reduced })
-let closing
+const still = () => motion.mode() !== 'full'
+installDetailUI(document, { still })
 function show(dialog) {
-  clearTimeout(closing)
-  dialog.classList.remove('leaving')
   if (!dialog.open) dialog.showModal()
   document.body.style.overflow = 'hidden'
+  moments.enter(dialog, 'sheet-open')
 }
+// The sheet is closed at once. What slides away is a picture of it.
 function dismiss(dialog, now) {
   if (!dialog.open) return
-  const finish = () => {
-    dialog.close()
-    dialog.classList.remove('leaving')
-    document.body.style.overflow = ''
-    if (dialog === itemDialog) dialog.innerHTML = ''
-    ;(trigger?.isConnected ? trigger : main).focus({ preventScroll: true })
-  }
-  if (now || dialog === itemDialog && reduced()) return finish()
-  dialog.classList.add('leaving')
-  closing = setTimeout(finish, reduced() ? 160 : 180)
+  motion.cancel()
+  const picture = !now && !still() ? motion.snapshot(dialog) : null
+  dialog.close()
+  document.body.style.overflow = ''
+  if (dialog === itemDialog) dialog.innerHTML = ''
+  ;(trigger?.isConnected ? trigger : main).focus({ preventScroll: true })
+  if (!picture) return
+  const group = motion.begin('sheet-close')
+  group.animate(motion.echo(group, picture), [{ transform: 'translateY(0)' }, { transform: `translateY(${picture.box.height}px)` }], 'detail')
+  group.seal()
 }
 const closeSheets = () => { dismiss(itemDialog); dismiss(formDialog) }
 
+// What you opened last, on this device, for an empty search.
+const recent = () => { try { return JSON.parse(localStorage.getItem('recent')) ?? [] } catch { return [] } }
 function openItem(id) {
   const i = items.find(x => x.id === id)
   if (!i) return
+  try { localStorage.setItem('recent', JSON.stringify([id, ...recent().filter(x => x !== id)].slice(0, 20))) } catch { /* Only the list of recent items is lost. */ }
+  motion.cancel()
+  const title = still() ? null : motion.snapshot(document.querySelector(`[data-list-item="${id}"] .title-text`))
   activeId = id
   detailMode = 'item'
   trigger = document.activeElement
-  if (twoPages() && i.state !== 'done' && !deferred(i)) return draw().then(() => panel.querySelector('#dialog-title')?.focus({ preventScroll: true }))
-  itemDialog.innerHTML = itemDetail(i)
-  show(itemDialog)
-  itemDialog.querySelector('#dialog-title')?.focus({ preventScroll: true })
+  if (twoPages() && i.state !== 'done' && !deferred(i)) drawNow()
+  else {
+    itemDialog.innerHTML = itemDetail(i)
+    show(itemDialog)
+  }
+  const heading = $('#dialog-title')
+  heading?.focus({ preventScroll: true })
+  moments.titleTravel(title, heading)
 }
+// On the open Duo an item opens beside its list, so go to a page that has one.
+async function reveal(i) {
+  if (isSpread() && i.state !== 'done' && !deferred(i)) {
+    only = null
+    history.replaceState(null, '', i.type === 'feature' ? `#project/${i.project_id}` : '#home')
+    await draw()
+  }
+  openItem(i.id)
+}
+let addAfter = false
 function openForm(kind, projectId) {
+  // The first item needs a project to be in.
+  addAfter = kind === 'item' && !active().length
+  if (addAfter) kind = 'project'
   trigger = document.activeElement
   const field = (label, input) => `<label class="field"><span>${label}</span>${input}</label>`
   formDialog.innerHTML = `<form data-form="${kind}"><header class="dialog-head"><h2 id="form-title">${kind === 'project' ? 'New project' : 'Add an item'}</h2><button type="button" class="close-button" data-close aria-label="Close">${icon('close')}</button></header>
-    <div class="dialog-body form-stack">${kind === 'project' ? field('Project name', '<input name="name" required maxlength="80" autocomplete="off">')
-      : field('What needs to happen?', '<input name="title" required maxlength="200" autocomplete="off">')
+    <div class="dialog-body form-stack">${kind === 'project' ? field('Project name', '<input name="name" required autofocus maxlength="80" autocomplete="off">')
+      : field('What needs to happen?', '<input name="title" required autofocus maxlength="200" autocomplete="off">')
         + field('Project', `<select name="project">${active().map(p => `<option value="${esc(p.id)}"${p.id === projectId ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`)
         + field('Kind', '<select name="type"><option value="feature">Work for agents</option><option value="do">To do for me</option><option value="decide">Decision</option></select>')
         + field('Category', `<select name="category"><option value="">None</option>${Object.entries(CATEGORY).map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>`)}</div>
     <footer class="dialog-actions"><button class="button">${kind === 'project' ? 'Create project' : 'Add item'}</button></footer></form>`
   show(formDialog)
+}
+
+let scope = 'open', wanted = ''
+function openSearch() {
+  trigger = document.activeElement
+  scope = 'open'
+  wanted = ''
+  utilityDialog.dataset.utility = 'search'
+  utilityDialog.innerHTML = `<div class="utility-sheet"><header class="dialog-head"><h2 id="utility-title">Search</h2><button type="button" class="close-button" data-close aria-label="Close search">${icon('close')}</button></header>
+    <div class="dialog-body"><label class="field"><span>Find work or a project</span><input id="work-search" type="search" autofocus autocomplete="off" maxlength="200" aria-controls="search-results"></label>
+      <div class="search-filters" role="group" aria-label="Search in">${Object.entries(SCOPES).map(([v, l]) => `<button type="button" data-scope="${v}">${l} <b></b></button>`).join('')}</div>
+      <p class="meta" id="search-count" role="status"></p><ul class="search-results" id="search-results"></ul></div></div>`
+  show(utilityDialog)
+  search()
+}
+function search() {
+  const text = wanted.trim(), all = { items, projects: active(), words: i => [CATEGORY[i.category], KIND[i.type], STATE[i.state], OUTCOME[i.outcome]] }
+  for (const b of utilityDialog.querySelectorAll('[data-scope]')) {
+    b.setAttribute('aria-pressed', String(b.dataset.scope === scope))
+    b.querySelector('b').textContent = find(all, text, b.dataset.scope).length
+  }
+  const last = recent(), place = i => last.indexOf(i.id)
+  const hits = find(all, text, scope), list = text || scope === 'projects' ? hits : hits.filter(i => place(i) >= 0).sort((a, b) => place(a) - place(b))
+  $('#search-count').textContent = text ? `${list.length} ${list.length === 1 ? 'result' : 'results'}` : scope === 'projects' ? 'All projects' : 'Opened last'
+  $('#search-results').innerHTML = list.map(x => scope === 'projects' ? `<li><a class="search-result" href="#project/${esc(x.id)}"><strong>${esc(x.name)}</strong><span class="meta">${esc(standing(x))}</span></a></li>`
+    : `<li ${inkFor(x.project_id)}><button type="button" class="search-result" data-found="${x.id}"><strong>${esc(x.title)}</strong><span class="meta">${esc(projectName(x.project_id))} · ${x.state === 'done' ? OUTCOME[x.outcome] : deferred(x) ? 'Back ' + day(x.deferred_until) : STATE[x.state] ?? KIND[x.type]}</span></button></li>`).join('')
+    || `<li class="empty">${text ? 'Nothing here with these words.' : 'Nothing opened here yet. Type to search.'}</li>`
+}
+function openHelp() {
+  trigger = document.activeElement
+  utilityDialog.dataset.utility = 'help'
+  utilityDialog.innerHTML = `<div class="utility-sheet"><header class="dialog-head"><h2 id="utility-title" tabindex="-1">Keyboard shortcuts</h2><button type="button" class="close-button" data-close aria-label="Close">${icon('close')}</button></header>
+    <div class="dialog-body"><dl class="shortcut-list">${[['j / k', 'Next or previous item'], ['Enter', 'Open it'], ['d', 'Mark a to-do done, or open an approval or decision'], ['/', 'Search'], ['?', 'These shortcuts'], ['Escape', 'Close what is open']].map(([k, what]) => `<dt>${k}</dt><dd>${what}</dd>`).join('')}</dl></div></div>`
+  show(utilityDialog)
+  $('#utility-title').focus({ preventScroll: true })
 }
 
 function header(r) {
@@ -508,19 +675,20 @@ function header(r) {
   const signedOut = r.name === 'signin', on = n => n === r.name || n === 'projects' && r.name === 'project' || n === 'activity' && r.name === 'closed'
   const pages = [['home', 'Home'], ['projects', 'Projects'], ['activity', 'Activity'], ['settings', 'Settings']]
   let line = ''
-  if (['home', 'project', 'projects'].includes(r.name)) {
-    const list = scope(r), kinds = Object.keys(viewOf).filter(k => k !== 'queued' || r.view === 'queued')
-    line = `<nav class="section-nav header-sections" aria-label="Sections">${kinds.map(k => `<a href="#${esc(r.base + '/' + k)}" data-section-link="${k}"><span>${LABEL[k]}</span> <b>${viewOf[k](list).length}</b></a>`).join('')}<a href="#projects" data-section-link="projects"><span>Projects</span> <b>${active().length}</b></a></nav>`
+  if (['home', 'projects'].includes(r.name)) {
+    const list = inView(r), kinds = Object.keys(viewOf).filter(k => k !== 'queued' || r.view === 'queued')
+    line = `<nav class="section-nav header-sections" aria-label="Sections">${kinds.map(k => `<a href="#${esc(r.base + '/' + k)}" data-section-link="${k}"><span class="section-link-label">${LABEL[k]} <b data-count="${k}">${viewOf[k](list).length}</b></span></a>`).join('')}<a href="#projects" data-section-link="projects"><span class="section-link-label">Projects <b>${active().length}</b></span></a></nav>`
   }
   $('#app-header').innerHTML = `<div class="shell header-inner"><a class="brand" href="/#home" aria-label="Mesa, home"><img class="dark-logo" src="/logo/wordmark.svg" alt="Mesa" width="144" height="67"></a>
-    ${signedOut || isCompact() ? '' : `<nav class="app-nav" aria-label="Main navigation">${pages.map(([n, l]) => `<a class="nav-link" href="#${n}"${on(n) ? ' aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`}
+    ${signedOut || isCompact() ? '' : `<nav class="app-nav" aria-label="Main navigation">${pages.map(([n, l]) => `<a class="nav-link" href="#${n}"${on(n) ? ' aria-current="page"' : ''}>${l}</a>`).join('')}<button class="header-search nav-link" data-search aria-label="Search">${icon('search')}<span>Search</span></button></nav><button class="button secondary header-add" data-form="item"${r.p ? ` data-project="${esc(r.p.id)}"` : ''}>${icon('add')}Add an item</button>`}
+    ${isCompact() && !signedOut ? `<button class="header-search nav-link" data-search aria-label="Search">${icon('search')}</button>` : ''}
     ${isCompact() && !signedOut ? '' : `<button class="mode-button" data-mode-toggle aria-label="Switch between light and dark">${icon('sun')}${icon('moon')}</button>`}</div>${line}`
   const nav = $('#workspace-nav')
   nav.hidden = !isCompact() || signedOut
   nav.dataset.position = isDuo() ? viewport.state.nav : 'bottom'
   nav.innerHTML = nav.hidden ? '' : [['home', 'do', 'Needs you'], ['projects', 'project', 'Projects'], ['add', 'add', 'Add'], ['activity', 'agent', 'Activity'], ['settings', 'settings', 'Settings']].map(([n, i, l]) => {
     const tag = n === 'add' ? 'button' : 'a'
-    return `<${tag} ${n === 'add' ? `type="button" data-form="item"${r.p ? ` data-project="${esc(r.p.id)}"` : ''}` : `href="#${n}"`} class="workspace-nav-item"${on(n) ? ' aria-current="page"' : ''}><span class="nav-symbol">${n === 'home' ? `<b>${waiting(onBoard()).length}</b>` : icon(i)}</span><span>${l}</span></${tag}>`
+    return `<${tag} ${n === 'add' ? `type="button" data-form="item"${r.p ? ` data-project="${esc(r.p.id)}"` : ''}` : `href="#${n}"`} class="workspace-nav-item"${on(n) ? ' aria-current="page"' : ''}><span class="nav-symbol">${n === 'home' ? `<b data-count="total">${waiting(onBoard()).length}</b>` : icon(i)}</span><span>${l}</span></${tag}>`
   }).join('')
 }
 
@@ -532,15 +700,32 @@ async function draw(kept) {
   const full = !session || authorizationId()
   const r = full ? { name: 'signin' } : route()
   const html = full ? await (session ? consent(authorizationId()) : signIn()) : r.name === 'settings' ? await settings() : r.name === 'activity' ? await activityView() : null
-  if (mine !== newest) return
-  const spot = main.scrollTop
+  if (mine === newest) page(r, html, kept)
+}
+// The same, at once, for pages that need nothing from the network.
+function drawNow() {
+  const r = route()
+  if (root.dataset.route === 'signin' || ['settings', 'activity'].includes(r.name)) return false
+  newest++
+  page(r, null)
+  return true
+}
+// Drawing replaces every row, so the focus moves to the new copy of what had it.
+function hold(area) {
+  const el = document.activeElement
+  if (!area.contains(el) || el === area) return () => {}
+  const attribute = [...el.attributes].find(a => a.name.startsWith('data-') && a.value && a.name !== 'data-kind')
+  return () => { if (!el.isConnected && attribute) area.querySelector(`${el.localName}[${attribute.name}="${CSS.escape(attribute.value)}"]`)?.focus({ preventScroll: true }) }
+}
+function page(r, html, kept) {
+  const spot = main.scrollTop, side = panel.scrollTop, refocus = [hold(main), hold(panel)]
   header(r)
   let detail = false, projectPage = null
   if (html !== null) main.innerHTML = html
   else if (r.name === 'closed') main.innerHTML = closedView()
   else if (r.name === 'home') {
     if (isSpread()) {
-      const here = r.view ? viewOf[r.view](scope(r)) : [...viewOf.approve(scope(r)), ...viewOf.do(scope(r)), ...viewOf.decide(scope(r)), ...(only ? viewOf.queued(scope(r)) : [])]
+      const here = r.view ? viewOf[r.view](inView(r)) : [...viewOf.approve(inView(r)), ...viewOf.do(inView(r)), ...viewOf.decide(inView(r)), ...(only ? viewOf.queued(inView(r)) : [])]
       if (!here.some(i => i.id === activeId)) activeId = here[0]?.id ?? null
       detail = true
     }
@@ -554,10 +739,15 @@ async function draw(kept) {
       if (!detail && shown) projectPage = shown
     }
   }
-  panel.hidden = !detail && !projectPage
-  if (detail) mountDetail(kept)
+  const clear = r.name === 'home' && !!main.querySelector('.clear-landscape')
+  root.dataset.clearSpread = String(clear && isSpread())
+  panel.hidden = !detail && !projectPage || clear
+  if (detail && !clear) mountDetail(kept)
   else panel.innerHTML = projectPage ? duoProject(projectPage) : ''
+  refreshHills()
   main.scrollTop = spot
+  if (projectPage) panel.scrollTop = side
+  refocus.forEach(back => back())
   refreshSections()
 }
 
@@ -576,7 +766,9 @@ async function refresh() {
   let loaded = true
   try {
     if ((await db.auth.getSession()).data.session && !authorizationId()) await load()
-  } catch (e) { loaded = false; say(`Could not load the latest: ${e.message}`) }
+  } catch (e) { loaded = false; say(`Could not load the latest: ${because(e)}`) }
+  // Drawing would cut off what is still moving.
+  await motion.whenIdle().catch(() => motion.cancel())
   await draw()
   await openLinked()
   return loaded
@@ -587,24 +779,71 @@ async function change(query, done, { undo, after, ready } = {}) {
   const { data, error } = await query
   const missed = data && !data.length
   await ready
-  if (error || missed) say(error ? `Not saved: ${error.message}` : 'Not saved: this changed since you opened it. Look again.')
+  if (error || missed) say(error ? `Not saved: ${because(error)}` : 'Not saved: this changed since you opened it. Look again.')
   else { after?.(); say(done, undo) }
   await refresh()
   return !error && !missed
 }
 
-const next = (i, value, comment) => value === 'reopen' ? { state: i.type === 'feature' ? was[i.id] ?? 'queued' : 'open', outcome: null, comment: null }
-  : value in STATE ? { state: value } : { state: 'done', outcome: value, comment }
-// The item leaves its list the way a finished one does, and Undo brings it back.
-async function defer(id, until) {
-  const i = items.find(x => x.id === id), rows = [...main.querySelectorAll('.work-item')].map(x => +x.dataset.item), at = rows.indexOf(id)
-  const back = until && i.due > today() && i.due < until ? i.due : until
-  await change(db.from('items').update({ deferred_until: until }).eq('id', id).eq('updated_at', i.updated_at).select('id'),
-    until ? `Deferred. It comes back ${day(back)}.` : 'It is back.', { undo: until && `data-back="${id}"`, after: () => {
-      if (until && activeId === id) { activeId = rows[at + 1] ?? rows[at - 1] ?? null; if (route().name !== 'home') detailMode = 'project' }
-      dismiss(itemDialog)
-    } })
+// Browsers word a lost connection each in their own way.
+const because = e => /fetch|network|load failed/i.test(e.message) ? 'no connection. Try again.' : e.message
+const next = (i, value, comment) => value === 'reopen' ? { state: i.type === 'feature' ? was[i.id] ?? 'queued' : 'open', outcome: null, comment: null, resolved_at: null }
+  : value in STATE ? { state: value } : { state: 'done', outcome: value, comment, resolved_at: new Date().toISOString() }
+const words = i => i.title.trim().replace(/[^.!?]$/, '$&.')
+
+// The page answers at once and the save follows. A save that fails brings the item back.
+async function settle(i, to, query, { title, detail, undo, moment }) {
+  const id = i.id, before = waiting(onBoard()).map(x => ({ ...x })), old = { ...i }
+  const rows = [...main.querySelectorAll('.work-item')].map(x => +x.dataset.listItem), at = rows.indexOf(id), neighbour = rows[at + 1] ?? rows[at - 1] ?? null
+  const picture = moments.capture(String(id)), leaves = !(to.state === 'open' || to.deferred_until === null)
+  const inPanel = panel.contains(document.activeElement), inSheet = itemDialog.open
+  Object.assign(i, to)
+  edits++
+  delete drafts[id]
+  if (!leaves) activeId = id
+  else if (activeId === id) {
+    activeId = neighbour
+    if (route().name !== 'home') detailMode = 'project'
+  }
+  dismiss(itemDialog, true)
+  const drawn = drawNow()
+  if (drawn && leaves) {
+    const target = isSpread() && inPanel ? $('#dialog-title') : inSheet || !document.activeElement || document.activeElement === document.body
+      ? main.querySelector(`[data-check="${neighbour}"]`) ?? main.querySelector(`[data-open="${neighbour}"]`) ?? main : null
+    target?.focus({ preventScroll: true })
+  }
+  const left = waiting(onBoard()), gone = of => before.some(of) && !left.some(of)
+  const mile = { all: gone(() => true), project: gone(x => x.project_id === old.project_id), section: gone(x => x.type === old.type), overdue: gone(x => x.due < today()) }
+  say(title, undo, detail || moments.aside(moment.kind, mile))
+  if (drawn) {
+    if (['hand', 'defer', 'drop'].includes(moment.kind)) moments.transfer(moment.kind, picture, moment)
+    else moments.run(moment.kind, picture, { answer: moment.answer, milestones: mile })
+  }
+  // An Undo waits for the save it undoes.
+  const save = (pending.get(id) ?? Promise.resolve()).then(() => query(items.find(x => x.id === id) ?? i)).then(({ data, error }) => {
+    const now = items.find(x => x.id === id)
+    if (error || data && !data.length) {
+      if (now) Object.assign(now, old)
+      return error ? `Not saved: ${because(error)}` : 'Not saved: this changed since you opened it. Look again.'
+    }
+    if (now && data) now.updated_at = data[0].updated_at
+  }, e => { Object.assign(items.find(x => x.id === id) ?? i, old); return `Not saved: ${because(e)}` }).finally(() => { edits++; if (pending.get(id) === save) pending.delete(id) })
+  pending.set(id, save)
+  const failed = await save
+  if (failed) { motion.cancel(); say(failed) }
+  if (!pending.size) await refresh()
+  return !failed
 }
+const saved = (id, to) => now => db.from('items').update(to).eq('id', id).eq('updated_at', now.updated_at).select('id, updated_at')
+
+// Puts an item away until a day. A date still ahead brings it back in time for it.
+async function defer(id, until) {
+  const i = items.find(x => x.id === id), back = until && i.due > today() && i.due < until ? i.due : until
+  const to = { deferred_until: until }
+  return settle(i, to, saved(id, to), until ? { title: `Deferred: ${words(i)}`, detail: `It comes back ${day(back)}.`, undo: `data-back="${id}"`, moment: { kind: 'defer', returnDate: day(back) } }
+    : { title: `Back: ${words(i)}`, moment: { kind: 'undo' } })
+}
+const MOMENT = { done: 'done', approved: 'approve', 'sent back': 'sendback', decided: 'decide', withdrawn: 'drop', reopen: 'undo' }
 async function answer(id, value, fromList, option) {
   const i = items.find(x => x.id === id)
   if (value === 'start') return change(db.rpc('start_item', { item: id }).then(({ error }) => ({ error })), 'Starting. The item shows who picked it up.')
@@ -617,45 +856,29 @@ async function answer(id, value, fromList, option) {
     error.hidden = false
     return $('#item-form textarea').focus()
   }
-  const to = next(i, value, comment), finished = to.state === 'done' || value === 'hand'
+  if (value === 'hand') return settle(i, { type: 'feature', state: 'queued', comment }, () => db.rpc('hand_over', { item: id, note: comment }).then(({ error }) => ({ error })),
+    { title: `Handed over: ${words(i)}`, detail: 'An agent starts in about a minute.', undo: `data-take="${id}"`, moment: { kind: 'hand' } })
+  const { resolved_at, ...to } = next(i, value, comment), finished = to.state === 'done'
+  if (value in STATE) return change(db.from('items').update(to).eq('id', id).eq('updated_at', i.updated_at).select('id'), `Moved to ${STATE[value].toLowerCase()}.`, { after: () => dismiss(itemDialog) })
   if (finished) was[id] = i.state
-  // The row is struck through at once, and stays long enough to be seen.
-  let ready
-  if (fromList) {
-    const row = main.querySelector(`[data-item="${id}"]`) ?? panel.querySelector(`[data-item="${id}"]`)
-    row?.classList.add('is-completing')
-    row?.querySelector('[data-check]')?.setAttribute('aria-checked', 'true')
-    ready = new Promise(done => setTimeout(done, reduced() ? 160 : 320))
-  }
-  // On the open Duo the next item takes the place of the one you just closed.
-  const rows = [...main.querySelectorAll('.work-item')].map(x => +x.dataset.item), at = rows.indexOf(id)
-  const after = () => {
-    delete drafts[id]
-    if (value === 'reopen') activeId = id
-    else if (finished && activeId === id) {
-      activeId = rows[at + 1] ?? rows[at - 1] ?? null
-      if (route().name !== 'home') detailMode = 'project'
-    }
-    dismiss(itemDialog)
-  }
-  if (value === 'hand') return change(db.rpc('hand_over', { item: id, note: comment }).then(({ error }) => ({ error })), 'Handed over. An agent starts in about a minute.', { undo: `data-take="${id}"`, after })
   // Matching updated_at means you never approve something an agent has just changed.
-  await change(db.from('items').update(to).eq('id', id).eq('updated_at', i.updated_at).select('id'),
-    value === 'reopen' ? 'Reopened.' : finished ? `${OUTCOME[value]}.${value === 'approved' && i.merge_url && !held(i.project_id) ? ' It merges in about a minute.' : !resumes(i) || value === 'withdrawn' ? '' : held(i.project_id) ? ' Work waits until you resume agents.' : ' Work resumes in about a minute.'}` : `Moved to ${STATE[value].toLowerCase()}.`,
-    { undo: finished && `data-undo="${id}"`, after, ready })
+  return settle(i, { ...to, resolved_at }, saved(id, to), {
+    title: `${finished ? OUTCOME[value] : 'Reopened'}: ${words(i)}`, undo: finished && `data-undo="${id}"`,
+    detail: !finished || value === 'withdrawn' ? '' : value === 'approved' && i.merge_url && !held(i.project_id) ? 'It merges in about a minute.' : !resumes(i) ? '' : held(i.project_id) ? 'Work waits until you resume agents.' : 'Work resumes in about a minute.',
+    moment: { kind: MOMENT[value], answer: option } })
 }
 
 const FORMS = {
   async signin(f) {
     const { error } = await db.auth.signInWithPassword({ email: f.email.value, password: f.password.value })
-    if (error) return say(`Could not sign in: ${error.message}`)
+    if (error) return say(`Could not sign in: ${because(error)}`)
     await refresh()
   },
   item: f => change(db.from('items').insert({ title: f.title.value.trim(), project_id: f.project.value, type: f.type.value, category: f.category.value || null, state: f.type.value === 'feature' ? 'queued' : 'open' }), 'Added.', { after: closeSheets }),
   async computer(f) {
     const name = f.label.value.trim()
     const { data, error } = await db.rpc('add_computer', { name })
-    if (error) return say(`Not saved: ${error.message}`)
+    if (error) return say(`Not saved: ${because(error)}`)
     newToken = { name, token: data }
     await refresh()
   },
@@ -665,7 +888,7 @@ const FORMS = {
     const slug = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40)
     if (!slug) return say('Use at least one letter or number in the name.')
     if (projects.some(p => p.id === slug)) return say('There is already a project with that name. If you removed it, restore it in Settings.')
-    return change(db.from('projects').insert({ id: slug, name }), 'Added.', { after: closeSheets })
+    return change(db.from('projects').insert({ id: slug, name }), 'Added.', { after: () => { const more = addAfter; closeSheets(); if (more) setTimeout(() => openForm('item', slug)) } })
   },
 }
 
@@ -682,6 +905,7 @@ document.addEventListener('submit', async e => {
   finally { buttons.forEach(b => { b.disabled = false }) }
 })
 document.addEventListener('input', e => {
+  if (e.target.id === 'work-search') { wanted = e.target.value; search() }
   const form = e.target.closest('#item-form')
   if (!form || !e.target.matches('textarea[name=comment]')) return
   drafts[form.dataset.item] = e.target.value
@@ -692,12 +916,18 @@ document.addEventListener('pointerdown', () => { root.dataset.inputModality = 'p
 document.addEventListener('keydown', () => { root.dataset.inputModality = 'keyboard' }, true)
 document.addEventListener('click', async e => {
   const link = e.target.closest('[data-section-link]')
-  if (link && jump(link.dataset.sectionLink, !reduced())) return e.preventDefault()
+  if (link && jump(link.dataset.sectionLink, !still())) return e.preventDefault()
+  if (e.target.closest('a.search-result')) dismiss(utilityDialog, true)
   const b = e.target.closest('button')
   if (!b) return
-  const { check, approve, choose, discard, undo, revert, pause, open, form, retry, drop, archive, restore, revoke, push, defer: away, back, take, consent: verdict } = b.dataset
+  const { check, choose, discard, undo, revert, pause, open, form, retry, drop, archive, restore, revoke, push, defer: away, back, take, consent: verdict } = b.dataset
   const setArchived = (id, archived) => db.from('projects').update({ archived }).eq('id', id).select('id')
   if (open) openItem(+open)
+  else if ('search' in b.dataset) openSearch()
+  else if ('help' in b.dataset) openHelp()
+  else if ('hush' in b.dataset) notice.hidePopover()
+  else if (b.dataset.scope) { scope = b.dataset.scope; search() }
+  else if (b.dataset.found) { dismiss(utilityDialog, true); await reveal(items.find(i => i.id === +b.dataset.found)) }
   else if (b.dataset.only) { only = only === b.dataset.only ? null : b.dataset.only; await draw(); main.querySelector(`[data-only="${b.dataset.only}"]`)?.focus({ preventScroll: true }) }
   else if (away || back) {
     b.disabled = true
@@ -707,11 +937,11 @@ document.addEventListener('click', async e => {
   }
   else if (form && b.type === 'button' || form && !b.form) openForm(form, b.dataset.project)
   else if ('close' in b.dataset) dismiss(b.closest('dialog'))
-  else if (check || approve || choose || discard || undo) {
+  else if (check || choose || discard || undo) {
     if (choose) b.classList.add('is-picked')
-    const i = items.find(x => x.id === +(check ?? approve ?? choose ?? discard ?? undo))
+    const i = items.find(x => x.id === +(check ?? choose ?? discard ?? undo))
     b.disabled = true
-    try { await answer(i.id, undo ? 'reopen' : approve ? 'approved' : choose ? 'decided' : discard ? 'withdrawn' : 'done', !undo, b.dataset.option) }
+    try { await answer(i.id, undo ? 'reopen' : choose ? 'decided' : discard ? 'withdrawn' : 'done', !undo, b.dataset.option) }
     catch (err) { say(`That did not work: ${err.message}`) }
     finally { b.disabled = false }
   } else if ('copy' in b.dataset) {
@@ -738,7 +968,7 @@ document.addEventListener('click', async e => {
   else if (verdict) {
     b.disabled = true
     const { error } = await db.auth.oauth[verdict + 'Authorization'](authorizationId())
-    if (error) say(`That did not work: ${error.message}`)
+    if (error) say(`That did not work: ${because(error)}`)
   } else if ('signout' in b.dataset) { await pushOff().catch(() => {}); navigator.clearAppBadge?.().catch(() => {}); await db.auth.signOut({ scope: 'local' }); projects = items = runners = starts = pauses = []; newToken = null; await draw() }
 })
 document.addEventListener('change', e => {
@@ -746,20 +976,40 @@ document.addEventListener('change', e => {
   if (id) change(db.from('projects').update({ resumes: e.target.checked }).eq('id', id).select('id'), 'Saved.')
   if (e.target.dataset.category) change(db.from('items').update({ category: e.target.value || null }).eq('id', e.target.dataset.category).select('id'), 'Saved.')
   if ('theme' in e.target.dataset) theme.set('mode', e.target.value)
-  if ('still' in e.target.dataset) theme.set('still', e.target.checked)
+  if ('movementChoice' in e.target.dataset) { theme.set('movement', e.target.value); motion.configure(theme) }
+  if ('sounds' in e.target.dataset) { theme.set('sounds', e.target.checked); motion.configure(theme); if (e.target.checked) motion.sound('approve') }
 })
-for (const d of [itemDialog, formDialog]) {
+document.addEventListener('keydown', e => {
+  const key = keyCommand(e)
+  if (!key || root.dataset.route === 'signin' || $('dialog[open]')) return
+  if (key === 'search' || key === 'help') { e.preventDefault(); return key === 'search' ? openSearch() : openHelp() }
+  const id = document.activeElement?.closest?.('[data-list-item]')?.dataset.listItem
+  if (key === 'act') {
+    const i = items.find(x => x.id === +id)
+    if (!i) return
+    e.preventDefault()
+    return i.type === 'do' ? answer(i.id, 'done', true) : openItem(i.id)
+  }
+  const titles = [...document.querySelectorAll('.work-item .item-title [data-open]')].filter(el => el.getClientRects().length)
+  if (!titles.length) return
+  e.preventDefault()
+  const at = titles.findIndex(el => el.dataset.open === id), to = titles[at < 0 ? 0 : Math.max(0, Math.min(titles.length - 1, at + (key === 'next' ? 1 : -1)))]
+  to.focus({ preventScroll: true })
+  to.scrollIntoView({ block: 'center' })
+})
+for (const d of [itemDialog, formDialog, utilityDialog]) {
   d.addEventListener('cancel', e => { e.preventDefault(); dismiss(d) })
   d.addEventListener('click', e => { if (e.target === d) dismiss(d) })
 }
 
 // Folding or unfolding the phone keeps the open item, what you typed and where you were.
 viewport.subscribe(state => {
+  motion.cancel()
   const form = $('#item-form'), focused = document.activeElement, typing = form?.contains(focused) && focused.matches('textarea')
   const at = typing && [focused.selectionStart, focused.selectionEnd], body = form?.querySelector('.dialog-body')
   const read = body?.scrollTop, scrolled = main.scrollTop || scrollY
   if (form) form.remove()
-  if (itemDialog.open) { clearTimeout(closing); itemDialog.close(); itemDialog.classList.remove('leaving'); document.body.style.overflow = '' }
+  if (itemDialog.open) { itemDialog.close(); document.body.style.overflow = '' }
   return async () => {
     await draw(form)
     if (form && !form.isConnected && !twoPages()) { itemDialog.replaceChildren(form); show(itemDialog) }
@@ -767,6 +1017,7 @@ viewport.subscribe(state => {
     if (state.layout === 'regular') scrollTo(0, scrolled)
     else main.scrollTop = scrolled
     if (typing && focused.isConnected) { focused.focus({ preventScroll: true }); focused.setSelectionRange(...at) }
+    moments.enter(state.layout === 'spread' && !panel.hidden ? panel : main, 'fold')
   }
 })
 
@@ -779,19 +1030,27 @@ addEventListener('hashchange', async e => {
   const inProjects = url => /#project/.test(url), stay = isSpread() && inProjects(e.oldURL) && inProjects(e.newURL)
   newToken = null
   detailMode = 'project'
-  dismiss(itemDialog, true)
-  dismiss(formDialog, true)
+  motion.cancel()
+  for (const d of [itemDialog, formDialog, utilityDialog]) dismiss(d, true)
   await (location.hash.startsWith('#item/') ? refresh() : draw())
   if (!stay) main.scrollTop = 0
   panel.scrollTop = 0
   scrollTo(0, 0)
+  if (itemDialog.open) return
+  moments.enter(stay ? panel : main, 'route')
+  if (route().view) moments.character('nod')
 })
+addEventListener('resize', refreshHills)
+document.fonts.ready.then(refreshHills)
+mesaHill.bind(document, id => openItem(+id))
+moments.bindHill()
+moments.bindGestures({ dismiss, complete: id => answer(+id, 'done', true), notice: text => say(text) })
 navigator.serviceWorker?.addEventListener('message', e => { location.hash = e.data.path })
 const typing = () => [...main.querySelectorAll('form[data-form] input')].some(x => x.value)
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !typing()) refresh() })
 pullToRefresh({
   allowed: () => root.dataset.route !== 'signin' && !typing(),
-  still: reduced,
+  still,
   async refresh() {
     const known = new Set(items.map(i => i.id))
     if (!await refresh()) return ''
@@ -799,4 +1058,5 @@ pullToRefresh({
     return fresh ? `${fresh} new` : 'Up to date'
   },
 })
-refresh()
+// The first look of the day: the mountain settles into place.
+refresh().then(() => motion.daily($('.hero:not(.clear-landscape) .hill-home')))

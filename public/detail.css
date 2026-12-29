@@ -1,7 +1,4 @@
-/* Detail pages: four roles, shared edges, project ink. Mineral values from the study. */
-:root,[data-mode=light]{--project-1-ink:#4B6CA3;--project-1-text:#314F81;--project-2-ink:#387C53;--project-2-text:#1C5E39;--project-3-ink:#84598E;--project-3-text:#653E6E;--project-4-ink:#D7AE52;--project-4-text:#664B00;--project-5-ink:#007C81;--project-5-text:#005E63;--project-6-ink:#9B535A;--project-6-text:#793940;--project-7-ink:#6663A0;--project-7-text:#4B487F}
-[data-mode=dark]{--project-1-ink:#6D90C9;--project-1-text:#A8C6F5;--project-2-ink:#5DA076;--project-2-text:#9ED3AF;--project-3-ink:#A97CB3;--project-3-text:#DAB5E3;--project-4-ink:#CDA448;--project-4-text:#DBC18C;--project-5-ink:#36A0A6;--project-5-text:#88D3D7;--project-6-ink:#C2777C;--project-6-text:#F1B1B4;--project-7-ink:#8987C7;--project-7-text:#BEBEF4}
-@media(prefers-color-scheme:dark){:root:not([data-mode=light]){--project-1-ink:#6D90C9;--project-1-text:#A8C6F5;--project-2-ink:#5DA076;--project-2-text:#9ED3AF;--project-3-ink:#A97CB3;--project-3-text:#DAB5E3;--project-4-ink:#CDA448;--project-4-text:#DBC18C;--project-5-ink:#36A0A6;--project-5-text:#88D3D7;--project-6-ink:#C2777C;--project-6-text:#F1B1B4;--project-7-ink:#8987C7;--project-7-text:#BEBEF4}}
+/* Detail pages: four roles, shared edges, project ink. The inks themselves are in tokens.css. */
 [data-ink]{--project-ink:var(--project-1-ink);--project-text:var(--project-1-text)}
 [data-ink="2"]{--project-ink:var(--project-2-ink);--project-text:var(--project-2-text)}
 [data-ink="3"]{--project-ink:var(--project-3-ink);--project-text:var(--project-3-text)}
@@ -186,18 +183,6 @@ details[data-fold-target=false]>summary .fold-vertical{transform:scaleY(1)}
 #item-form :is(button,a,summary,select):focus-visible,.detail-project-head a:focus-visible{outline:2px solid var(--project-text);outline-offset:3px}
 #item-form button:active{transform:translateY(1px)}
 #item-form button:disabled{opacity:.65;cursor:wait}
-#item-form .detail-hero{animation:detail-field calc(180ms * var(--detail-speed)) var(--ease)}
-#item-form #dialog-title{animation:detail-rise calc(240ms * var(--detail-speed)) var(--ease)}
-#item-form .detail-hero :is(.text-lead,.detail-answer){animation:detail-rise calc(280ms * var(--detail-speed)) var(--ease)}
-#item-form .proof-stage{animation:detail-rise calc(320ms * var(--detail-speed)) var(--ease)}
-#item-form :is(.detail-reading,.facts-end){animation:detail-rest calc(320ms * var(--detail-speed)) var(--ease)}
-.detail-project-head{animation:detail-field calc(180ms * var(--detail-speed)) var(--ease)}
-.detail-project-head h1{animation:detail-rise calc(240ms * var(--detail-speed)) var(--ease)}
-.project-standing{animation:detail-rise calc(280ms * var(--detail-speed)) var(--ease)}
-.detail-project-figures{animation:detail-rest calc(320ms * var(--detail-speed)) var(--ease)}
-@keyframes detail-field{from{opacity:.9}to{opacity:1}}
-@keyframes detail-rise{from{opacity:.85;transform:translateY(8px)}to{opacity:1;transform:none}}
-@keyframes detail-rest{from{opacity:.85;transform:translateY(4px)}to{opacity:1;transform:none}}
 #detail-lightbox{--detail-speed:1;--accent-text:var(--project-text);position:fixed;inset:0;margin:0;width:100%;max-width:none;height:100dvh;max-height:none;padding:0;border:0;outline:0;overflow:hidden;background:var(--bg);color:var(--ink);font-size:14px;line-height:20px;animation:none}
 #detail-lightbox[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
 #detail-lightbox header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 16px;border-bottom:1px solid var(--line)}

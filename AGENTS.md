@@ -137,7 +137,8 @@ npm run dev     # http://127.0.0.1:3000
 - **The database is the boundary.** An assistant's connection can never approve, decide, comment as the owner or delete. Enforce rules like that in a migration and prove them in `test/`, not only in the page or the MCP server.
 - **Migrations.** Add a new file. Never edit one that has been released.
 - **Page.** Styles go in the CSS files and scripts in `src/`: the content security policy blocks inline ones. Escape all text from the database with `esc()`.
-- **Styles.** `tokens.css`, `app.css` and `duo.css` are the design. `live.css` loads last and holds what the app adds.
+- **Styles.** `tokens.css` holds the colours and sizes, `app.css` the pages, `duo.css` the folding phone, `motion.css` the mountain and what moves, `detail.css` the item pages and `usability.css` search and focus. `live.css` holds what only the running app needs.
+- **Movement.** What moves goes through `src/motion.js`, which obeys the owner's Movement setting. The page changes first and the movement follows, so nothing waits for it.
 - **Anything an agent reads.** Tool descriptions, `docs/agent-rule.md` and `computer/prompt.md` are instructions to agents. Change them together when behaviour changes.
 - **Nothing personal.** No real names, projects, addresses, keys or screenshots of someone's own board, in code, tests, docs or commit messages. Examples use `garden`, `bakery` and `example.com`.
 - Commits are small and use `feat:`, `fix:` or `chore:`. Open a pull request.
