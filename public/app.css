@@ -28,8 +28,7 @@
 .hero-statement{display:flex;align-items:last baseline;gap:var(--s6);min-width:0}
 .hero-count{font-size:var(--size-count);line-height:var(--line-count);font-weight:var(--weight-display);letter-spacing:-.075em;flex-shrink:0;font-variant-numeric:proportional-nums}
 .hero h1{font-size:var(--size-page);line-height:var(--line-page);letter-spacing:-.035em;font-weight:450;white-space:nowrap}
-.inserted{position:relative;display:inline-block;margin-bottom:var(--s4);color:var(--ink)}
-.inserted .icon{position:absolute;left:50%;top:calc(var(--line-page)/2 + var(--baseline-from-centre) + var(--insert-overshoot) + var(--insert-gap));transform:translate(-50%,-25%);color:var(--ink)}
+.inserted{color:var(--ink)}
 .hero-notes,.margin-content{padding-left:var(--note-inset);min-width:0}
 .hero-notes{display:grid;gap:var(--s4)}.hero-notes .button{justify-self:start;white-space:nowrap}
 /* The callout has internal hairlines, never a border above the first section. */
@@ -368,7 +367,7 @@ dialog.passive-modal{position:fixed;inset:0;margin:auto;z-index:101}
 
 .item-meta.project-label{color:var(--project-text)}
 
-.hero:has(.hill-scene[data-hill-empty=true]) .hero-count,.hero:has(.hill-scene[data-hill-empty=true]) .inserted .icon{display:none}
+.hero:has(.hill-scene[data-hill-empty=true]) .hero-count{display:none}
 .hero:has(.hill-scene[data-hill-empty=true]) .hero-statement{padding-left:var(--s4)}
 .project-banner:has(.hill-scene[data-hill-empty=true]) .hill-project{width:100%}
 .project-banner:has(.hill-scene[data-hill-empty=true]) .project-heading-copy{position:relative;z-index:1}
