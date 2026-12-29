@@ -37,7 +37,7 @@ const IDLE_DAYS = 14
 
 // Which item is open, and on the open Duo whether the right page shows it or its project.
 let activeId = null, detailMode = 'project', trigger = null
-let projects = [], items = [], runners = [], starts = [], pauses = [], newToken = null, shots = {}, drafts = {}, was = {}
+let projects = [], items = [], runners = [], starts = [], pauses = [], newToken = null, newKey = null, shots = {}, drafts = {}, was = {}
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
 const command = text => `<span class="code"><code>${esc(text)}</code><button type="button" data-copy title="Copy" aria-label="Copy: ${esc(text.slice(0, 80))}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 5.5v-4h9v9h-4M1.5 5.5h9v9h-9z"/></svg></button></span>`
@@ -529,8 +529,8 @@ async function pushOff() {
 const badge = () => navigator.setAppBadge?.(waiting(onBoard()).length).catch(() => {})
 
 async function settings() {
-  const [{ data }, push] = await Promise.all([db.auth.oauth.listGrants(), pushSection()])
-  const grants = data ?? []
+  const [{ data }, push, { data: keys }] = await Promise.all([db.auth.oauth.listGrants(), pushSection(), db.from('readers').select('id, name, project_id, created_at').order('id')])
+  const grants = data ?? [], readers = keys ?? []
   const removed = projects.filter(p => p.archived)
   const rows = (list, empty) => list.length ? `<ul class="rows">${list.join('')}</ul>` : `<p class="settings-copy">${empty}</p>`
   const small = (label, attr) => `<button class="button secondary" ${attr}>${label}</button>`
@@ -555,6 +555,11 @@ async function settings() {
         ${field('Its token, stored encrypted', '<input name="token" type="password" required minlength="8" maxlength="500" autocomplete="off">')}<button class="button secondary">Add</button></form></section>
     <section><h2>Connect an assistant</h2><p>Add this address as a custom connector or MCP server. You sign in and approve it once.</p>${command(SUPABASE_URL + '/functions/v1/mcp')}
       ${rows(grants.map(g => `<li><span>${esc(g.client.name)}<span class="meta">Since ${day(g.granted_at)}${paused('client', g.client.id) ? ' · paused' : ''}</span></span>${pauseButton('client', g.client.id)}${small('Disconnect', `data-revoke="${esc(g.client.id)}"`)}</li>`), 'None connected yet.')}</section>
+    <section><h2>Show running work elsewhere</h2><p class="settings-copy">A key lets another page of yours show what agents are working on now in one project. It reads that and nothing else.</p>
+      ${newKey ? `<div class="token"><p>Copy the key for ${esc(newKey.name)}. It is not shown again.${command(JSON.stringify({ url: SUPABASE_URL, key: SUPABASE_KEY, token: newKey.token }))}</p></div>` : ''}
+      ${readers.length ? rows(readers.map(r => `<li><span>${esc(r.name)}<span class="meta">${esc(projects.find(p => p.id === r.project_id)?.name ?? r.project_id)} · since ${day(r.created_at)}</span></span>${small('Remove', `data-unread="${r.id}"`)}</li>`)) : ''}
+      ${active().length ? `<form class="inline-form" data-form="reader">${field('Add a key', '<input name="label" required maxlength="80" autocomplete="off" placeholder="Where it is used">')}
+        ${field('Project', `<select name="project">${active().map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>`)}<button class="button secondary">Add</button></form>` : ''}</section>
     <section><h2>Keyboard</h2><p class="settings-copy">Press / to search and ? to see every shortcut.</p>${small('Keyboard shortcuts', 'data-help')}</section>
     <section><h2>Removed projects</h2>${rows(removed.map(p => `<li><span>${esc(p.name)}</span>${small('Restore', `data-restore="${esc(p.id)}"`)}</li>`), 'None. A removed project keeps its items and can come back.')}</section>
     <section>${small('Sign out', 'data-signout')}</section></div>`
@@ -949,6 +954,13 @@ const FORMS = {
     newToken = { name, token: data }
     await refresh()
   },
+  async reader(f) {
+    const name = f.label.value.trim()
+    const { data, error } = await db.rpc('add_reader', { name, project: f.project.value })
+    if (error) return say(`Not saved: ${because(error)}`)
+    newKey = { name, token: data }
+    await refresh()
+  },
   runner: f => change(db.rpc('add_runner', { name: f.label.value.trim(), url: f.url.value.trim(), token: f.token.value.trim() }).then(({ error }) => ({ error })), 'Added. Now switch on the projects.'),
   project(f) {
     const name = f.name.value.trim()
@@ -987,7 +999,7 @@ document.addEventListener('click', async e => {
   if (e.target.closest('a.search-result')) dismiss(utilityDialog, true)
   const b = e.target.closest('button')
   if (!b) return
-  const { check, choose, discard, undo, revert, pause, open, form, retry, move, drop, archive, restore, revoke, push, defer: away, back, take, consent: verdict } = b.dataset
+  const { check, choose, discard, undo, revert, pause, open, form, retry, move, drop, unread, archive, restore, revoke, push, defer: away, back, take, consent: verdict } = b.dataset
   const setArchived = (id, archived) => db.from('projects').update({ archived }).eq('id', id).select('id')
   if (open) openItem(+open)
   else if ('search' in b.dataset) openSearch()
@@ -1035,6 +1047,7 @@ document.addEventListener('click', async e => {
     await draw()
   }
   else if (drop) await change(db.rpc('remove_runner', { runner: Number(drop) }).then(({ error }) => ({ error })), 'Removed.')
+  else if (unread) await change(db.rpc('remove_reader', { reader: Number(unread) }).then(({ error }) => ({ error })), 'Removed. That page can no longer read Mesa.')
   else if (archive) { location.hash = 'projects'; await change(setArchived(archive, true), 'Removed. Restore it in Settings.') }
   else if (restore) await change(setArchived(restore, false), 'Restored.')
   else if (revoke) await change(db.auth.oauth.revokeGrant({ clientId: revoke }).then(r => ({ error: r.error })), 'Disconnected.')
@@ -1042,7 +1055,7 @@ document.addEventListener('click', async e => {
     b.disabled = true
     const { error } = await db.auth.oauth[verdict + 'Authorization'](authorizationId())
     if (error) say(`That did not work: ${because(error)}`)
-  } else if ('signout' in b.dataset) { await pushOff().catch(() => {}); navigator.clearAppBadge?.().catch(() => {}); await db.auth.signOut({ scope: 'local' }); projects = items = runners = starts = pauses = []; newToken = null; await draw() }
+  } else if ('signout' in b.dataset) { await pushOff().catch(() => {}); navigator.clearAppBadge?.().catch(() => {}); await db.auth.signOut({ scope: 'local' }); projects = items = runners = starts = pauses = []; newToken = newKey = null; await draw() }
 })
 document.addEventListener('change', e => {
   const id = e.target.dataset.resumes
@@ -1102,7 +1115,7 @@ setInterval(() => {
 addEventListener('hashchange', async e => {
   // On the open Duo the list of projects stays where it is while the right page changes.
   const inProjects = url => /#project/.test(url), stay = isSpread() && inProjects(e.oldURL) && inProjects(e.newURL)
-  newToken = null
+  newToken = newKey = null
   detailMode = 'project'
   motion.cancel()
   for (const d of [itemDialog, formDialog, utilityDialog]) dismiss(d, true)

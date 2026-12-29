@@ -38,6 +38,20 @@ An agent can attach one pull request, at one commit, to an item you are asked to
 - If the item also held something up, an agent carries on after that.
 - For Mesa itself, `computer/deploy-mesa.sh` updates the database, the function and the page. Its first lines say what it needs.
 
+## Show it on another page
+
+In Settings, **Show running work elsewhere** makes a key for one project. It is one line of JSON, shown once, with your Mesa address, your publishable key and a token. A server of yours can then ask what agents are working on now:
+
+```sh
+curl -s "$URL/rest/v1/rpc/running_work" -H "apikey: $KEY" -H 'content-type: application/json' -d "{\"token\":\"$TOKEN\"}"
+```
+
+```json
+[{"id": 12, "agent": "Mini", "since": "2026-12-29T10:00:00+00:00", "items": ["Water the garden"]}]
+```
+
+The key reads that and nothing else. Keep it on the server, because it shows the titles of the items. Remove it in Settings to cut the page off. A run by a cloud agent is listed only for its first ten minutes, since it never says that it ended.
+
 ## Pause
 
 - **Pause all agents** is on the Activity page and in Settings. You can also pause one assistant, one computer or one cloud agent in Settings, and all agents in one project on the project's page.

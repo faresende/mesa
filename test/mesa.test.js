@@ -815,3 +815,34 @@ test('a computer comes first, and the cloud steps in when it is asleep', async t
   assert.ifError((await owner.rpc('remove_runner', { runner: mini.id })).error)
   assert.ok((await claim()).error)
 })
+
+test('a key shows what is running in one project, and nothing else', async () => {
+  const anyone = createClient(env.API_URL, env.PUBLISHABLE_KEY, { auth: { persistSession: false } })
+  const agent = createClient(env.API_URL, env.PUBLISHABLE_KEY, { accessToken: async () => agentToken })
+  const id = (await owner.auth.getUser()).data.user.id
+  for (const project of ['read-me', 'not-me']) await call('set_project', { project, name: project })
+  assert.ok((await agent.rpc('add_reader', { name: 'Page', project: 'read-me' })).error)
+  assert.ok((await other.rpc('add_reader', { name: 'Page', project: 'read-me' })).error)
+  const { data: token, error } = await owner.rpc('add_reader', { name: 'Page', project: 'read-me' })
+  assert.ifError(error)
+  assert.ok((await owner.from('readers').select('token_hash')).error)
+  assert.deepEqual((await agent.from('readers').select('id')).data ?? [], [])
+  const reads = async (key = token) => anyone.rpc('running_work', { token: key })
+  assert.deepEqual((await reads()).data, [])
+  assert.ok((await reads('mesa_read_wrong')).error)
+  assert.ok((await anyone.rpc('claim_start', { token, can: ['read-me'], running: [], room: true })).error)
+
+  const one = await log({ project: 'read-me', title: 'Water the garden' }), off = await log({ project: 'read-me', title: 'Paused' })
+  const start = over => admin.from('starts').insert({ user_id: id, project_id: 'read-me', items: [one.id, off.id], off: [off.id], state: 'started', agent: 'Mini', due_at: new Date().toISOString(), started_at: '2026-12-29T10:00:00+00:00', ...over }).select('id').single()
+  const made = await start()
+  assert.ifError(made.error)
+  for (const over of [{ project_id: 'not-me' }, { state: 'finished' }, { items: [off.id] }, { updated_at: new Date(Date.now() - 11 * 60e3).toISOString() }]) assert.ifError((await start(over)).error)
+  assert.deepEqual((await reads()).data, [{ id: made.data.id, agent: 'Mini', since: '2026-12-29T10:00:00+00:00', items: ['Water the garden'] }])
+
+  const [{ id: reader }] = (await owner.from('readers').select('id')).data
+  assert.ok((await agent.rpc('remove_reader', { reader })).error)
+  await other.rpc('remove_reader', { reader })
+  assert.ifError((await reads()).error)
+  assert.ifError((await owner.rpc('remove_reader', { reader })).error)
+  assert.ok((await reads()).error)
+})
