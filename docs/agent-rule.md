@@ -15,6 +15,7 @@ Mesa is my project tracker, connected as the MCP server `mesa`.
     When a pull request is ready, set `merge` to its address and newest commit, and say what goes live with it. My approval merges it, so do not ask me again and do not merge it yourself.
   - An open call: type `decide`, with two to four `options` I can tap. Mark one as recommended only when a fact makes it better.
   - If one of these holds up work, say what in `blocks`, and write the next step in the feature that waits. My answer can start an agent that knows only what Mesa says.
+    That agent is not you. Tell me that it carries on, so I do not come back to you for it, and never do work that Mesa says another agent has.
 - Update the project's status with `set_project` when it changed.
 - Close or withdraw your own items when they are done or no longer apply.
 - If Mesa says I paused agents, stop that work and tell me.

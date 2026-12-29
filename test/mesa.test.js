@@ -508,10 +508,19 @@ test('a computer comes first, and the cloud steps in when it is asleep', async t
 
   // It takes due work once, one run per project, and only in projects the owner switched on.
   const item = await answer()
+  // The assistant that asked hears that another agent carries on, and later which one has it.
+  const heard = async (name, args) => (await rpc('tools/call', { name, arguments: args })).body.result.content.slice(1).map(c => c.text).join('\n')
+  const ask = { type: 'decide', title: 'Which one?', blocks: 'The shop', logged_by: 'test' }
+  assert.match(await heard('add_item', { ...ask, project: 'alpha', ref: 'asked' }), /starts another agent/)
+  assert.match(await heard('add_item', { ...ask, project: 'beta', ref: 'asked' }), /Nothing starts by itself/)
+  assert.equal(await heard('add_item', { ...ask, project: 'alpha', ref: 'free', blocks: null }), '')
+  assert.match(await heard('list_items', { project: 'alpha' }), new RegExp(`alpha, items ${item}: Mesa is about to start`))
+  assert.equal(await heard('list_items', { project: 'beta' }), '')
   assert.deepEqual((await claim({ room: false })).data, [])
   assert.deepEqual((await claim({ can: ['beta'] })).data, [])
   const [work] = (await claim()).data
   assert.deepEqual([work.project, work.items], ['alpha', [item]])
+  assert.match(await heard('list_items', { project: 'alpha', state: 'done' }), /Mini is working on it now, since .*do not do this work too/s)
   await answer()
   assert.deepEqual((await claim({ running: [work.start] })).data, [])
   await anyone.rpc('report_start', { token: 'mesa_wrong', start: work.start })
@@ -519,6 +528,7 @@ test('a computer comes first, and the cloud steps in when it is asleep', async t
   await anyone.rpc('report_start', { token, start: work.start })
   const done = (await owner.from('starts').select().eq('id', work.start).single()).data
   assert.deepEqual([done.state, done.agent], ['finished', 'Mini'])
+  assert.match(await heard('list_items', { project: 'alpha' }), /Mini ended its run at/)
   assert.ok(done.started_at >= done.created_at)
 
   // A computer that stops reporting is noticed.

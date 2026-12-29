@@ -9,12 +9,13 @@ When you answer an item that says what it holds up, Mesa can start an agent to c
 - Your computer comes first. The cloud takes over when the computer has not been heard from for two minutes, when its agent is signed out, when it has no folder list for the project, or when it is awake but has not taken the work within two minutes.
 - Without a cloud agent, the work waits until the computer is back.
 - While a computer works on a project, nothing else starts there.
+- Mesa cannot wake a chat you have open, so the chat that asked is not the one that carries on. It is told so when it logs the item. When it reads the project, Mesa says which agent has the work, so that it does not do it too.
 - The item shows who picked it up, or that it failed. Failures also show at the top of the page, with the reason and a Try again button.
 - A failure is tried again once a day, at 06:17 UTC, for three days.
 - An assistant closing its own item never starts anything. Neither does an item that holds nothing up.
 - "Picked up" and "run ended" say that an agent ran, not that the work is right. What it did shows up as changes to the project's items.
 
-Both kinds of agent follow [the same instructions](../computer/prompt.md): only continue what was planned, open a pull request, and never merge, deploy, send, spend or delete. The one exception is a to-do you handed over with a note that asks to deploy it. The program lifts its refusal of deploy commands for that run only. This needs the deploy tool to be signed in on that computer, and it does not apply to a `command` of your own in the config file.
+Both kinds of agent follow [the same instructions](../computer/prompt.md): only continue what was planned, open a pull request, and never merge, deploy, send, spend or delete. Work you answered for that goes through the project's own app the usual way may reach a client by itself, if that app is set up to do so. They ask you when they would do it in a new way. The one exception is a to-do you handed over with a note that asks to deploy it. The program lifts its refusal of deploy commands for that run only. This needs the deploy tool to be signed in on that computer, and it does not apply to a `command` of your own in the config file.
 
 ## Approve and merge
 
