@@ -418,8 +418,8 @@ function changesLine(list) {
 function changeRow(c) {
   const known = items.some(i => i.id === c.item_id), title = esc(changeTitle(c))
   return `<li${c.undone ? ' class="undone"' : ''}><span class="did">${c.item_id || c.added ? DID[did(c)] : 'Updated'}</span>
-    <div>${known ? `<button class="text-link" data-open="${c.item_id}">${title}</button>` : `<span>${title || 'The status'}</span>`}<span class="meta">${esc(c.agent)}, ${new Date(c.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</span></div>
-    ${c.undoable ? `<button class="text-action" data-revert="${c.id}" aria-label="Undo: ${DID[did(c)]} ${title}">Undo</button>` : `<span class="meta">${c.undone ? 'Undone' : c.item_id ? 'Changed since' : ''}</span>`}</li>`
+    <div>${known ? `<button class="text-link" data-open="${c.item_id}">${title}</button>` : `<span>${title || 'The status'}</span>`}<span class="meta">${esc(c.agent)}, ${new Date(c.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}${c.undone ? ', undone' : c.undoable || !c.item_id ? '' : ', changed since'}</span></div>
+    ${c.undoable ? `<button class="text-action" data-revert="${c.id}" aria-label="Undo: ${DID[did(c)]} ${title}">Undo</button>` : ''}</li>`
 }
 // What is being worked on. Mesa knows this for its own runs. Of other assistants it only sees the changes they make.
 const clock = at => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
