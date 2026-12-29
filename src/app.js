@@ -5,8 +5,10 @@ import { jump, refreshSections } from './sections.js'
 import { viewport } from './viewport.js'
 import { itemDetail as renderItemDetail, projectHead, inkIndex } from './detail.js'
 import { installDetailUI } from './detail-ui.js'
+import { addMissingStyles } from './styles.js'
 
-/* global SUPABASE_URL, SUPABASE_KEY -- filled in by build.js */
+/* global SUPABASE_URL, SUPABASE_KEY, STYLES -- filled in by build.js */
+addMissingStyles(document, STYLES)
 const db = createClient(SUPABASE_URL, SUPABASE_KEY)
 const $ = s => document.querySelector(s)
 const root = document.documentElement
