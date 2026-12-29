@@ -93,6 +93,7 @@
 .destination{display:inline-flex;align-items:center;min-height:44px;min-width:44px;color:var(--project-text);text-decoration:underline;text-underline-offset:3px;overflow-wrap:break-word}
 .text-entries,.detail-steps{list-style:none;padding:0;margin:0}
 .text-entries>li{display:grid;grid-template-columns:minmax(36px,max-content) minmax(0,1fr);gap:8px;align-items:first baseline;padding:12px 0;border-top:1px solid var(--line)}
+ul.text-entries>li{grid-template-columns:16px minmax(0,1fr)}
 .text-entries>li:has(.entry-fold){padding:0}
 .text-entries>li>div{min-width:0}
 #item-form .detail-number{font-variant-numeric:tabular-nums;font-size:var(--d-body);line-height:26px;color:var(--project-text);font-weight:550;white-space:nowrap;overflow-wrap:normal;word-break:normal;min-width:2ch}
