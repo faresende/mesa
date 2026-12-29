@@ -433,7 +433,7 @@ function workingNow() {
   const runs = starts.filter(s => here.includes(s.project_id) && (['waiting', 'sent'].includes(s.state) || running(s))).sort((a, b) => running(b) - running(a) || a.id - b.id).map(s => {
     const from = items.filter(i => s.items.includes(i.id)), at = s.started_at
     // The features the run has touched say more than the answer that set it off.
-    const on = running(s) && !merging(s) && at ? items.filter(i => i.project_id === s.project_id && i.state === 'flight' && new Date(i.updated_at) >= new Date(at)) : []
+    const on = running(s) && !merging(s) ? items.filter(i => i.project_id === s.project_id && i.state === 'flight' && new Date(i.updated_at) >= new Date(at ?? s.created_at)) : []
     for (const i of on.length ? on : from) shown.add(i.id)
     const since = at ? ` since ${day(at) === day(new Date()) ? '' : `${day(at)}, `}${clock(at)}` : ''
     const quiet = Date.now() - new Date(s.updated_at) > 120000 ? `, last heard ${ago(s.updated_at)}` : ''
