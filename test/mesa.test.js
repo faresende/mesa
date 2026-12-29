@@ -519,6 +519,7 @@ test('a computer comes first, and the cloud steps in when it is asleep', async t
   await anyone.rpc('report_start', { token, start: work.start })
   const done = (await owner.from('starts').select().eq('id', work.start).single()).data
   assert.deepEqual([done.state, done.agent], ['finished', 'Mini'])
+  assert.ok(done.started_at >= done.created_at)
 
   // A computer that stops reporting is noticed.
   const [next] = (await claim()).data
