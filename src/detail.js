@@ -76,7 +76,8 @@ function actions(i, c) {
 }
 function putAway(i, c) {
   if (i.state === 'done') return ''
-  const defers = c.deferHTML?.replace('<span>Defer</span>', '<span>Defer:</span>') ?? (c.deferred ? `<span>Deferred until ${esc(dayWords(c.deferredLabel || i.deferred_until))}</span><button type="button" class="text-link" data-back="${esc(i.id)}">Bring it back</button>` : ['open', 'queued'].includes(i.state) ? `<span>Defer:</span>${[['Tomorrow', 1], ['A week', 7], ['A month', 30]].map(([label, n]) => `<button type="button" class="text-link" data-defer="${esc(i.id)}" data-days="${n}">${label}</button>`).join('')}` : '')
+  const defers = c.deferred ? `<span>Deferred until ${esc(dayWords(c.deferredLabel || i.deferred_until))}</span><button type="button" class="text-link" data-back="${esc(i.id)}">Bring it back</button>`
+    : ['open', 'queued'].includes(i.state) ? `<button type="button" class="text-link" data-defer="${esc(i.id)}" aria-label="Defer until tomorrow: ${esc(i.title)}">Defer</button>` : ''
   return `<div class="detail-later">${defers ? `<div class="defer-actions">${defers}</div>` : ''}<button type="button" class="text-link drop-action" data-discard="${esc(i.id)}" aria-label="Drop: ${esc(i.title)}">Drop it</button></div>`
 }
 export function itemDetail(i, c = {}) {

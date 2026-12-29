@@ -150,3 +150,8 @@
 .home-sheet .sheet-rule:has(.work-item) .owner-section:has(>.empty)>.section-title{margin:0}
 .home-sheet .sheet-rule:has(.work-item) .owner-section>.empty{display:none}
 .home-sheet>.summary+.sheet-rule:has(.work-item)>.owner-section:first-child:has(>.empty){padding-top:var(--section-start-gap)}
+
+/* The other times for Defer, under the message that says when the item comes back. */
+.notification:has(>.notice-more){flex-wrap:wrap;row-gap:0;padding-bottom:var(--s1)}
+.notification>.notice-more{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:0 var(--s4)}
+.notice-more .text-link{min-height:44px;display:inline-flex;align-items:center;color:var(--ink);white-space:nowrap}

@@ -165,9 +165,9 @@ test('closed items use an answer quotation and keep the original request folded'
   assert.match(html, /<details class="original-request"><summary>/)
   assert.ok(html.indexOf('detail-answer') < html.indexOf('original-request'))
 })
-test('Defer and Drop share a group with unchanged attributes and word dates', () => {
+test('Defer is one tap beside Drop, and dates are words', () => {
   const html = render('approval-short')
-  assert.match(html, /class="detail-later"><div class="defer-actions">[^]*?data-defer="3" data-days="1"[^]*?data-discard="3"/)
+  assert.match(html, /class="detail-later"><div class="defer-actions">[^]*?data-defer="3"[^]*?data-discard="3"/)
   const deferred = render('feature-idle')
   assert.match(deferred, /Deferred until 1 Oct/); assert.ok(!deferred.includes('2026-10-01'))
   assert.equal(dayWords('2026-07-01'), '1 Jul')

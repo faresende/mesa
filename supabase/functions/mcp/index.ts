@@ -10,7 +10,7 @@ Give every item a category, and a ref that would be the same next time (pr-359, 
 Set blocks on anything that holds work up: the owner's answer can start an agent to carry on, and that agent has only what the items say, so describe the next step in the held up feature.
 When a pull request is ready, log an approve item with merge set: approving it merges that commit, so the owner is not asked twice.
 Only the owner approves, sends back or decides. Withdraw an ask that no longer applies.
-An item with deferred_until was put away by the owner until that day: leave it, and do not log it again under another ref.
+An item with deferred_until was put away by the owner until that time: leave it, and do not log it again under another ref.
 Give a decision two to four options the owner can tap. Mark one as recommended only when a fact makes it better, never when it is a matter of taste.
 An open feature with a comment is a to-do the owner handed over: the comment is their own instruction for it. If you cannot finish it, log what is left as a new "do" item.
 The owner can pause agents. If a change is refused for that reason, stop the work and say so. The owner sees every change you make and can undo it.
