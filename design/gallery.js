@@ -11,7 +11,7 @@ const duo = query.get('duo')
 if (duo === 'open' || duo === 'closed') {
   const layout = innerWidth === 669 ? 'turned' : duo === 'open' ? 'spread' : 'closed'
   const rail = layout === 'turned' || innerWidth <= 382 ? 0 : 84
-  root.dataset.duoLayout = layout; root.dataset.duoNav = rail ? 'rail' : 'bottom'
+  root.dataset.compact = 'true'; root.dataset.duoLayout = layout; root.dataset.duoNav = rail ? 'rail' : 'bottom'
   root.style.setProperty('--duo-rail', rail + 'px'); root.style.setProperty('--duo-fold', Math.floor(innerWidth / 2) + 'px')
   root.style.setProperty('--duo-clock', layout === 'spread' ? '224px' : '256px')
   root.style.setProperty('--safe-bottom', '0px')

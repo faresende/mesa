@@ -6,3 +6,4 @@ public/_headers
 supabase/.temp/
 supabase/.branches/
 wrangler.local.jsonc
+design/out/

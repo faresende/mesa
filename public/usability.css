@@ -1,0 +1,138 @@
+/* Pass 3 additions use the accepted page grid, proof mat and type tokens. */
+:root:not([data-compact=true]) .header-inner{grid-template-columns:auto minmax(0,1fr) auto auto var(--check-target)}
+:root:not([data-compact=true]) .header-inner>.mode-button{grid-column:5}
+.header-search{font-size:var(--size-note);line-height:var(--line-note);padding-inline:var(--s2);min-height:var(--check-target)}
+:root[data-compact=true] .header-inner{grid-template-columns:1fr auto}
+:root[data-compact=true] .header-search{grid-column:2;grid-row:1;justify-self:end}
+.proof-link{display:inline-flex;align-items:center;gap:var(--s2);min-height:var(--check-target);font-size:var(--size-note);line-height:var(--line-note)}
+.missing-proof{display:grid;place-items:center;min-height:var(--check-target);padding:var(--s2);background:var(--surface);color:var(--body);text-align:center}
+.dialog-proof [data-evidence-reason]{margin-top:var(--s2);white-space:normal;text-align:left;font-size:var(--size-note);line-height:var(--line-note)}
+.utility-sheet{display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:min(var(--utility-height),var(--utility-screen-share));min-height:0}
+.utility-sheet .dialog-body{overflow:auto;min-height:0;overscroll-behavior:contain}
+.utility-sheet .dialog-body>.field:first-child{margin-top:0}
+.utility-sheet .dialog-actions{position:static}
+.utility-sheet .dialog-head h2{font-size:var(--size-section);line-height:var(--line-section)}
+.proof-reader img{width:100%;height:auto;margin-block:var(--s4);background:var(--proof-paper);border:1px solid var(--line);padding:var(--proof-mat)}
+.search-results{list-style:none;padding:0;margin:var(--s4) 0 0}
+.search-results li+li{border-top:1px solid var(--line)}
+.search-result{display:grid;gap:var(--s2);width:100%;min-height:var(--check-target);padding:var(--s4) 0;text-align:left;text-decoration:none;background:transparent;color:var(--ink);border:0;overflow-wrap:anywhere}
+.search-result strong{font-weight:var(--weight-item);font-size:var(--size-body);line-height:var(--line-body)}
+.search-result .button{justify-self:start}
+#search-count{margin-top:var(--s4)}
+.search-results .empty{display:grid;gap:var(--s3)}
+.search-results .empty .button{justify-self:start}
+.shortcut-list{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--s4);margin:0 0 var(--s6)}
+.shortcut-list dt{font-weight:var(--weight-label)}
+.shortcut-list dd{margin:0;color:var(--body)}
+:root[data-duo-layout] .utility-sheet{height:100%;max-height:100%}
+:root[data-duo-layout] .utility-sheet .dialog-head{padding:var(--s2) var(--s4)}
+:root[data-duo-layout] .utility-sheet .dialog-body,:root[data-duo-layout] .utility-sheet .dialog-actions{padding:var(--s4)}
+:root[data-duo-layout] .utility-sheet .dialog-actions .button{white-space:normal}
+@media(max-width:599px){.utility-sheet{height:100%;max-height:100%}}
+
+.project-agent-section [data-group],.duo-agent-work [data-group]{scroll-margin-top:var(--anchor-offset)}
+
+/* Review 1: the count is one unbreakable number; its measured grid fits 1–3 digits. */
+.hero-count{white-space:nowrap;overflow-wrap:normal;word-break:normal;min-width:max-content}
+.hero-statement>h1{flex-shrink:0;white-space:nowrap}
+:root[data-compact=true] .summary[data-many=true]{grid-template-columns:repeat(4,minmax(0,1fr));height:var(--dense-figure-height)}
+:root[data-compact=true] .summary[data-many=true] .summary-choice{display:grid;grid-template-rows:24px 20px;align-content:center;align-items:start;justify-items:start;text-align:left;gap:0;height:var(--dense-figure-height);padding:0 var(--s1);font-size:var(--size-label);line-height:var(--line-label);white-space:nowrap;box-shadow:inset 1px 0 var(--line)}
+:root[data-compact=true] .summary[data-many=true] .summary-choice:first-child{padding-left:0;box-shadow:none}
+:root[data-compact=true] .summary[data-many=true] .summary-number{font-size:var(--dense-figure-number);line-height:24px}
+.work-item:is([data-kind=approve],[data-kind=decide]){--check-gutter:0px}
+.work-item:is([data-kind=approve],[data-kind=decide]) .item-title{display:block}
+.work-item .missing-proof{grid-template-columns:minmax(0,1fr);padding:var(--s1);max-width:100%;border:1px solid var(--line);font-size:var(--size-label);line-height:var(--line-label);overflow-wrap:anywhere;min-width:0}
+:root[data-compact=true] .work-item .item-title{margin-bottom:var(--title-flow-adjust,0px)}
+/* Grid, not block: Safari centres a block button on its first pass and drops the title 8px. */
+.work-item[data-kind=do] .text-trigger{display:grid;grid-template-columns:minmax(0,1fr);align-content:start}
+.header-search{display:inline-flex;align-items:center;justify-content:center;gap:var(--s2);min-width:var(--check-target);min-height:var(--check-target);padding:0;border:0;background:transparent;color:var(--ink)}
+:root:not([data-compact=true]) .header-inner{grid-template-columns:auto minmax(0,1fr) auto var(--check-target)}
+:root:not([data-compact=true]) .header-inner>.mode-button{grid-column:4}
+:root[data-compact=true] .header-search{width:var(--check-target);height:var(--check-target);align-self:center}
+:root[data-compact=true] .header-search span{display:none}
+.header-search .icon{width:var(--check-size);height:var(--check-size);fill:none}
+.search-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:var(--s3);gap:var(--s1)}
+.search-filters button{display:flex;align-items:center;justify-content:center;gap:var(--s1);min-height:var(--check-target);min-width:0;padding:0;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--muted);font-size:var(--size-label);line-height:var(--line-label)}
+.search-filters button[aria-pressed=true]{color:var(--accent-text);border-bottom-color:currentColor}
+.search-filters b{font-weight:var(--weight-label);font-variant-numeric:tabular-nums}
+#work-search{appearance:none;-webkit-appearance:none;border-radius:0;outline:0;box-shadow:none}
+#work-search:focus{outline:2px solid var(--accent-text);outline-offset:2px;border-radius:0;box-shadow:none}
+:root:not([data-compact=true]) #utility-dialog[data-utility=help]{width:min(var(--help-width),calc(100% - var(--s12)));height:auto;max-height:calc(100dvh - var(--s12))}
+:root:not([data-compact=true]) #utility-dialog[data-utility=help] .utility-sheet{height:auto;max-height:calc(100dvh - var(--s12))}
+.deferred-line{margin-block:var(--s6);border-top:1px solid var(--line);font-size:var(--size-note);line-height:var(--line-note)}
+.deferred-line>summary{display:flex;align-items:center;gap:var(--s2);min-height:var(--check-target);cursor:pointer;color:var(--muted)}
+.deferred-line>summary::before{content:'+'}.deferred-line[open]>summary::before{content:'−'}
+.deferred-line>summary>span{margin-left:auto;font-size:var(--size-label);line-height:var(--line-label)}
+.deferred-row{display:grid;gap:var(--s2);padding-block:var(--s3)}
+.deferred-row .text-trigger{font-size:var(--size-note);line-height:var(--line-note)}
+.text-link{border:0;background:transparent;padding:0;text-align:left;color:var(--project-text,var(--ink));text-decoration:underline;text-underline-offset:3px;min-height:var(--check-target);min-width:var(--check-target)}
+.agent-title{font:inherit;line-height:inherit}.agent-title .icon{margin-left:var(--s2)}
+.detail-sheet .unseen{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+#item-form .detail-choices{display:grid;gap:0}#item-form .choice{width:100%;text-align:left;border:0;border-top:1px solid var(--line);min-height:var(--check-target)}
+#item-form .choice svg{fill:none;stroke-width:1.6}#item-form .choice small{display:block}
+#item-form .evidence-status{grid-column:1/-1;font-size:var(--d-note);line-height:20px}
+#item-form .evidence-status:has([data-evidence-reason]:not([hidden])){color:var(--danger)}
+#item-form .dialog-proof:before,#item-form .dialog-proof:after{display:none}
+#item-form .dialog-proof img{border:0;padding:0;box-shadow:none;border-radius:0;display:block}
+#item-form .dialog-proof{padding:0;background:transparent;border:0;box-shadow:none}
+#item-form .dialog-body{display:block!important;grid-template-columns:none!important}
+/* Retire the old portrait/Duo sheet grid without changing its list styles. */
+:root #item-form.detail-sheet[data-orientation]{height:100%;max-height:none}
+:root #item-form.detail-sheet[data-orientation] .dialog-head{position:relative;padding:4px var(--d-edge)}
+:root #item-form.detail-sheet[data-orientation] .dialog-body{padding:0;container-type:normal}
+:root #item-form.detail-sheet[data-orientation] .dialog-proof{grid-column:auto;grid-row:auto;margin:0;overflow:visible;align-self:start;max-width:none}
+:root #item-form.detail-sheet[data-orientation] .field{grid-column:auto;grid-row:auto;margin:0}
+:root #item-form.detail-sheet[data-orientation] .dialog-actions{position:relative;padding:10px var(--d-edge) max(10px,var(--safe-bottom))}
+#item-form .dialog-actions .notification{display:flex;position:static;width:100%;max-width:none;margin:0 0 var(--s2);padding:var(--s2) 0}
+#item-form .dialog-actions[hidden]{display:none}
+#item-form .proof-stage .evidence-status{grid-row:2}
+#item-form .proof-facts-host{grid-column:2;grid-row:1}
+.detail-project-head.project-banner{padding:var(--s6);margin-top:var(--s4);background:var(--project-field);color:var(--field-ink)}
+.detail-project-head.project-banner .project-heading-copy{position:relative;z-index:1;max-width:calc(100% - var(--hill-small))}
+.detail-project-head.project-banner .hill-project{inset:auto 0 0 auto;width:var(--hill-small);height:112px}
+/* The old landscape sky covered the tint across the whole head. Keep its
+   moving layers at the right and let the shared detail field show through. */
+.detail-project-head .mesa-hill>rect:first-child{fill:transparent}
+.detail-project-head .text-link,.detail-project-head .meta{color:var(--field-ink)}
+:root[data-compact=true] .detail-project-head.project-banner{padding:var(--s4)}
+:root[data-duo-layout=spread] #duo-detail:has(#item-form){right:var(--duo-rail);padding:0;overflow:hidden}
+:root[data-duo-layout] #item-form{height:100%}
+:root:not([data-compact=true]) #detail-lightbox{width:100%;height:100dvh}
+.moment-transfer{overflow:hidden}.moment-transfer-label{display:block;color:var(--project-text,var(--ink));font-family:var(--serif);font-size:var(--size-note);line-height:var(--line-note);background:var(--bg);padding:var(--s1)}
+
+#item-form .dialog-actions:has(>.action-buttons[hidden]):not(:has(>.notification:not([hidden]))){display:none}
+
+/* Review 2: retire the higher-specificity spread-sheet remnants too. */
+:root[data-duo-layout=spread] #duo-detail #item-form.detail-sheet .dialog-head{min-height:52px;padding:4px var(--d-edge)}
+:root[data-duo-layout=spread] #duo-detail #item-form.detail-sheet .dialog-body{padding:0}
+:root[data-duo-layout=spread] #duo-detail #item-form.detail-sheet .close-button{display:grid}
+:root[data-duo-layout=spread] #duo-detail #item-form.detail-sheet .dialog-actions{padding:10px var(--d-edge) max(10px,var(--safe-bottom))}
+:root #item-form #dialog-title:focus,:root #utility-title[tabindex]:focus{outline:none}
+:root[data-input-modality=pointer] #item-form :is(button,a,summary,select):focus{outline:none}
+#item-form .choice{align-items:start}
+:root .section-title>.filter-caption{width:auto;flex:none;margin:0 0 0 auto;padding:0;border:0;box-shadow:none;font-size:var(--size-note);line-height:var(--line-note)}
+.section-title>.filter-caption a{display:inline-flex;align-items:center;min-height:44px}
+/* Keep the registration corner inside its column, including closed Duo. */
+:root[data-compact=true] .work-item .approval-evidence::after{right:0}
+:root[data-compact=true] .work-item.has-proof{grid-template-columns:minmax(0,1fr) var(--proof-thumb);column-gap:var(--s4);align-content:start}
+:root[data-compact=true] .approval-list-copy{grid-column:1;grid-row:var(--title-row);display:grid;gap:var(--item-part-gap);align-self:start;min-width:0}
+:root[data-compact=true] .approval-list-copy>.item-title{grid-row:auto;margin-right:0}
+:root[data-compact=true] .has-proof>.approval-evidence{grid-column:2;grid-row:var(--title-row)}
+:root[data-compact=true] .work-item.has-proof{grid-template-rows:auto min-content}
+:root[data-compact=true] .work-item.has-proof[data-project-context]{grid-template-rows:min-content}
+:root[data-compact=true] .approval-notes{grid-column:1;grid-row:auto;align-self:start;display:grid;gap:var(--item-part-gap);min-width:0}
+:root[data-compact=true] .approval-notes>.approval-author{margin:0;grid-column:auto;grid-row:auto}
+:root[data-compact=true] .approval-notes>.annotation{margin:0;padding:0;grid-column:auto;grid-row:auto;align-self:start}
+/* Desktop utilities size to their contents, with a scrollable body at the cap. */
+:root:not([data-compact=true]) #utility-dialog:is([data-utility=search],[data-utility=help]){height:fit-content;max-height:calc(100dvh - var(--s12));overflow:hidden}
+:root:not([data-compact=true]) #utility-dialog:is([data-utility=search],[data-utility=help]) .utility-sheet{display:flex;flex-direction:column;height:auto;max-height:calc(100dvh - var(--s12))}
+:root:not([data-compact=true]) #utility-dialog .utility-sheet .dialog-head{flex:none}
+:root:not([data-compact=true]) #utility-dialog .utility-sheet .dialog-body{flex:0 1 auto;container-type:normal}
+:root:not([data-compact=true]) #utility-dialog[data-utility=help] .dialog-body{padding:var(--s6)}
+:root:not([data-compact=true]) .shortcut-list{font-size:var(--size-note);line-height:var(--line-note);gap:var(--s3)}
+
+.section-title:has(>.filter-caption){justify-content:flex-start;gap:var(--s2)}
+.section-title:has(>.filter-caption) h2{flex:none}
+/* Arrows keep a space from their word; the note field is square like every field. */
+.closed-row .text-trigger>.icon,.evidence-status .destination>.icon{margin-left:var(--s2)}
+#item-form textarea,#item-form textarea:focus,#item-form textarea:focus-visible{border-radius:0}
