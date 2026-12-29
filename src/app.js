@@ -202,9 +202,9 @@ function fitHero() {
   probe.className = 'hero-probe'
   for (const key of ['fontFamily', 'fontSize', 'fontWeight', 'fontVariationSettings', 'fontOpticalSizing', 'letterSpacing']) probe.style[key] = style[key]
   hero.append(probe)
-  // Room for any number with as many digits, so nothing moves sideways while it counts down.
-  const digits = Math.max(2, number.textContent.trim().length), samples = [number.textContent, ...Array.from({ length: 10 }, (_, i) => String(i).repeat(digits))]
-  const widest = () => Math.ceil(Math.max(...samples.map(v => { probe.textContent = v; return box(probe).width })) / 4) * 4
+  // The words stand right after this number, so one digit leaves no hole beside it.
+  probe.textContent = number.textContent.trim()
+  const widest = () => Math.ceil(box(probe).width)
   const gap = Math.max(16, token('--hero-number-gap') || 0), hillGap = token('--hero-hill-gap') || 12, width = box(hero).width
   const room = width * (token(width < 600 ? '--hero-copy-share' : '--hero-copy-wide-share') || .5) - (box(statement).left - box(hero).left) - hillGap - box(words).width - gap
   let max = widest()
@@ -213,13 +213,13 @@ function fitHero() {
     probe.style.fontSize = number.style.fontSize = number.style.lineHeight = size
     max = widest()
   }
-  number.style.width = max + 4 + 'px'
+  number.style.width = max + 'px'
   statement.style.gap = gap + 'px'
   probe.remove()
   // Digits can reach past their box, so the gap is measured between the letters.
   const ink = el => { const range = document.createRange(); range.selectNodeContents(el); return range.getBoundingClientRect() }
-  const between = ink(words).left - ink(number).right
-  if (between < 12) statement.style.gap = gap + 12 - between + 'px'
+  const between = ink(words).left - ink(number).right, air = Math.max(12, Math.round(parseFloat(getComputedStyle(number).fontSize) * .15))
+  if (between < air) statement.style.gap = gap + air - between + 'px'
   hero.style.setProperty('--measured-hill-start', box(statement).right - box(hero).left + hillGap + 'px')
 }
 // A 44px target reaches below the last line of a title, so the note under it is placed from the letters.
