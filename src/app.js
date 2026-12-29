@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { icon } from './icons.js'
+import { board, COLUMNS } from './board.js'
 import { pullToRefresh } from './pull.js'
 import { jump, refreshSections } from './sections.js'
 import { viewport } from './viewport.js'
@@ -72,7 +73,7 @@ async function load() {
     db.from('items').select().or(`state.neq.done,resolved_at.gte.${since}`).order('id'),
     db.from('runners').select('id, name, kind, url, seen_at, can').order('id'),
     db.from('starts').select().gte('created_at', since).order('id'),
-    db.from('pauses').select('kind, target'),
+    db.from('pauses').select('kind, target, run'),
   ])
   const failed = [p, i, r, s, w].find(x => x.error)
   if (failed) throw failed.error
@@ -107,7 +108,7 @@ const computersFor = id => runners.filter(r => r.kind === 'computer' && r.can.in
 const cloud = () => runners.find(r => r.kind === 'cloud')
 // Only a computer says when a run ends.
 const running = s => s.state === 'started' && runners.some(r => r.id === s.runner_id && r.kind === 'computer')
-const lastStart = i => starts.findLast(x => x.items.includes(i.id))
+const lastStart = i => starts.findLast(x => x.items.includes(i.id) && !x.off?.includes(i.id))
 const starting = i => { const s = lastStart(i); return !!s && (['waiting', 'sent'].includes(s.state) || running(s)) }
 // An agent has it, so it cannot be taken back.
 const taken = i => { const s = lastStart(i); return !!s && (s.state === 'sent' || running(s)) }
@@ -323,6 +324,17 @@ const agentRow = i => {
 const agentRows = (list, empty) => list.length ? list.map(agentRow).join('') : `<p class="empty">${empty}</p>`
 const agentGroup = (list, state, empty, name) => `<section class="agent-group"><h4 class="agent-heading">${icon(name)}<span>${STATE[state]} · ${inState(list, state).length}</span></h4><div>${agentRows(inState(list, state), empty)}</div></section>`
 
+// The columns of the board, and what each one in flight is doing.
+const flightNote = i => paused('item', i.id) ? 'Paused' : lastStart(i) ? startText(lastStart(i)) : ''
+function boardCard(i) {
+  const note = i.state === 'flight' && flightNote(i), on = paused('item', i.id)
+  return `<div class="board-card" data-card="${i.id}"><button type="button" class="board-grip" data-grip="${i.id}" aria-label="Move: ${esc(i.title)}">${icon('grip')}</button>
+    <div>${agentRow(i)}${note ? `<p class="meta board-note">${esc(note)}</p>` : ''}</div>${i.state === 'flight' ? `<button type="button" class="board-pause" data-pause="item" data-target="${i.id}"${on ? ' data-on' : ''} aria-label="${on ? 'Resume' : 'Pause'}: ${esc(i.title)}">${icon(on ? 'inFlight' : 'pause')}<span>${on ? 'Resume' : 'Pause'}</span></button>` : ''}</div>`
+}
+const EMPTY = { parked: 'Nothing parked.', queued: 'No queued work.', flight: 'Nothing in flight.' }
+const workBoard = list => `<div class="board">${COLUMNS.map(([state, name, mark]) => { const own = inState(list, state)
+  return `<section class="board-column" data-column="${state}"><h3 class="agent-heading">${icon(mark)}<span>${name} · ${own.length}</span></h3>${own.map(boardCard).join('') || `<p class="empty">${EMPTY[state]}</p>`}</section>` }).join('')}</div>`
+
 const trouble = list => starts.filter(s => s.state === 'failed' && list.some(p => p.id === s.project_id)).map(s => `<div class="trouble" role="alert">
   <p>Work on ${esc(projectName(s.project_id))} did not get done. ${esc(s.error)}</p><button class="button secondary" data-retry="${s.id}">Try again</button></div>`).join('')
 
@@ -378,8 +390,7 @@ function project(r) {
   return `<div class="project-sheet" ${inkFor(p.id)}><div class="page-top"><a class="meta" href="#projects">Back to all projects</a></div>
     ${detailProjectHead(p)}
     ${summary(list, r, true)}${pauseNote(p)}${trouble([p])}<div class="sheet-rule">${projectLists(p, list, view)}</div>
-    ${view ? '' : `<section class="project-agent-section"><div class="agent-line"><p class="agent-intro">Work carried by agents</p>${pauseHere(p)}</div><div class="work-sections">
-      <section><h2>In flight</h2>${agentRows(inState(picked(list), 'flight'), 'Nothing in flight.')}</section><section><h2>Queued</h2>${agentRows(inState(picked(list), 'queued'), 'No queued work.')}</section><section><h2>Parked</h2>${agentRows(inState(picked(list), 'parked'), 'Nothing parked.')}</section></div></section>${projectFoot(p)}`}</div>`
+    ${view ? '' : `<section class="project-agent-section"><div class="agent-line"><p class="agent-intro">Work carried by agents</p>${pauseHere(p)}</div>${workBoard(picked(list))}</section>${projectFoot(p)}`}</div>`
 }
 
 const duoProjects = chosen => `<section id="projects" data-work-section="projects"><header class="duo-page-heading"><h1>Projects <span class="meta">${active().length}</span></h1><button class="button secondary" data-form="project">${icon('add')}New project</button></header>
@@ -389,7 +400,7 @@ function duoProject(r) {
   // On the open Duo the figures of this project are on the left page.
   return `<div class="duo-project-detail" ${inkFor(p.id)}><a class="duo-back meta" href="#projects">All projects</a>${detailProjectHead(p)}
     ${isSpread() ? categories(list, view) : summary(list, r, true)}${pauseNote(p)}${trouble([p])}${projectLists(p, list, view)}
-    ${view ? '' : `<section class="duo-agent-work"><div class="agent-line"><h2>Work carried by agents</h2>${pauseHere(p)}</div>${agentGroup(picked(list), 'flight', 'Nothing in flight.', 'inFlight')}${agentGroup(picked(list), 'queued', 'No queued work.', 'queued')}${agentGroup(picked(list), 'parked', 'Nothing parked.', 'parked')}</section>${projectFoot(p)}`}</div>`
+    ${view ? '' : `<section class="duo-agent-work"><div class="agent-line"><h2>Work carried by agents</h2>${pauseHere(p)}</div>${workBoard(picked(list))}</section>${projectFoot(p)}`}</div>`
 }
 
 function pickup(i) {
@@ -579,7 +590,7 @@ function itemDetail(i) {
     categories: CATEGORY, shot: shots[i.shot_path], draft: drafts[i.id], today: today(), author: author(i), idleDays: idleDays(i),
     dueLabel: i.due && day(i.due), deferred: deferred(i), deferredLabel: i.deferred_until && backOn(i.deferred_until),
     resolvedLabel: i.resolved_at && day(i.resolved_at),
-    hasComputer: computersFor(i.project_id).length > 0, startable: startable(i), starting: starting(i), taken: taken(i), held: held(i.project_id),
+    hasComputer: computersFor(i.project_id).length > 0, startable: startable(i), starting: starting(i), taken: taken(i), held: held(i.project_id), paused: paused('item', i.id),
     run: run && { ...run, text: startText(run) },
   })
 }
@@ -799,18 +810,19 @@ async function refresh() {
   } catch (e) { loaded = false; say(`Could not load the latest: ${because(e)}`) }
   // Drawing would cut off what is still moving.
   await motion.whenIdle().catch(() => motion.cancel())
+  await columns.free()
   await draw()
   await openLinked()
   return loaded
 }
 
 // Runs one change, then shows what the database now holds.
-async function change(query, done, { undo, after, ready } = {}) {
+async function change(query, done, { undo, after, ready, detail } = {}) {
   const { data, error } = await query
   const missed = data && !data.length
   await ready
   if (error || missed) say(error ? `Not saved: ${because(error)}` : 'Not saved: this changed since you opened it. Look again.')
-  else { after?.(); say(done, undo) }
+  else { after?.(); say(done, undo, detail) }
   await refresh()
   return !error && !missed
 }
@@ -879,9 +891,30 @@ async function defer(id, key) {
     moment: { kind: 'defer', returnDate: back } })
 }
 const MOMENT = { done: 'done', approved: 'approve', 'sent back': 'sendback', decided: 'decide', withdrawn: 'drop', reopen: 'undo' }
+// Dropping a feature in "In flight" starts an agent on it. `quiet` only moves it: the Undo of work that Mesa did not start.
+async function moveTo(id, to, { quiet, after } = {}) {
+  const i = items.find(x => x.id === id), from = i?.state
+  if (!i || from === to || !(from in STATE)) return false
+  await pending.get(id)
+  const last = lastStart(i), stops = !!last && running(last)
+  const starts = to === 'flight' && !quiet && startable(i), ran = from === 'flight' && (starting(i) || pauses.some(p => p.kind === 'item' && p.target === String(id) && p.run))
+  if (starts && (paused('all') || paused('project', i.project_id))) { say('Not moved: you paused agents here. Resume them first.'); return false }
+  const query = starts ? db.rpc('start_item', { item: id }).then(({ error }) => ({ error }))
+    : db.from('items').update({ state: to }).eq('id', id).eq('updated_at', i.updated_at).select('id').then(x => x)
+  // The page answers at once. The save follows, and what it finds is shown.
+  edits++
+  i.state = to
+  if (!itemDialog.open) drawNow()
+  const ok = await change(query, `${STATE[to]}: ${words(i)}`, { after, undo: `data-move="${id}" data-to="${from}"${from === 'flight' && !ran ? ' data-quiet' : ''}`,
+    detail: starts ? 'An agent starts on it.' : to === 'flight' ? quiet ? 'It is back where it was.' : 'No agent can pick up this project, so nothing starts.' : stops ? 'Its agent stops.' : 'Nothing starts on it.' })
+  const now = items.find(x => x.id === id)
+  if (!ok && now === i) { i.state = from; drawNow() }
+  return ok
+}
+const columns = board({ clear: () => notice.hidePopover?.(), move: (id, to) => moveTo(id, to).catch(err => say(`That did not work: ${err.message}`)) })
 async function answer(id, value, fromList, option) {
   const i = items.find(x => x.id === id)
-  if (value === 'start') return change(db.rpc('start_item', { item: id }).then(({ error }) => ({ error })), 'Starting. The item shows who picked it up.')
+  if (value === 'start' || value in STATE) return moveTo(id, value === 'start' ? 'flight' : value, { after: () => dismiss(itemDialog) })
   if (value === 'back') return change(db.rpc('take_back', { item: id }).then(({ error }) => ({ error })), 'It is back on your list.', { after: () => { drafts[id] ??= i.comment; dismiss(itemDialog) } })
   if (option && !i.options.some(o => o.label === option)) return say('Not saved: the answers changed since you opened it. Look again.')
   const comment = [option, !fromList && drafts[id]?.trim()].filter(Boolean).join('\n\n') || null
@@ -894,7 +927,6 @@ async function answer(id, value, fromList, option) {
   if (value === 'hand') return settle(i, { type: 'feature', state: 'queued', comment }, () => db.rpc('hand_over', { item: id, note: comment }).then(({ error }) => ({ error })),
     { title: `Handed over: ${words(i)}`, detail: 'An agent starts in about a minute.', undo: `data-take="${id}"`, moment: { kind: 'hand' } })
   const { resolved_at, ...to } = next(i, value, comment), finished = to.state === 'done'
-  if (value in STATE) return change(db.from('items').update(to).eq('id', id).eq('updated_at', i.updated_at).select('id'), `Moved to ${STATE[value].toLowerCase()}.`, { after: () => dismiss(itemDialog) })
   if (finished) was[id] = i.state
   // Matching updated_at means you never approve something an agent has just changed.
   return settle(i, { ...to, resolved_at }, saved(id, to), {
@@ -955,7 +987,7 @@ document.addEventListener('click', async e => {
   if (e.target.closest('a.search-result')) dismiss(utilityDialog, true)
   const b = e.target.closest('button')
   if (!b) return
-  const { check, choose, discard, undo, revert, pause, open, form, retry, drop, archive, restore, revoke, push, defer: away, back, take, consent: verdict } = b.dataset
+  const { check, choose, discard, undo, revert, pause, open, form, retry, move, drop, archive, restore, revoke, push, defer: away, back, take, consent: verdict } = b.dataset
   const setArchived = (id, archived) => db.from('projects').update({ archived }).eq('id', id).select('id')
   if (open) openItem(+open)
   else if ('search' in b.dataset) openSearch()
@@ -984,10 +1016,16 @@ document.addEventListener('click', async e => {
   }
   else if ('modeToggle' in b.dataset) theme.set('mode', getComputedStyle(root).colorScheme === 'dark' ? 'light' : 'dark')
   else if (retry) await change(db.rpc('retry_start', { start: Number(retry) }).then(({ error }) => ({ error })), 'Trying again.')
+  else if (move) await moveTo(Number(move), b.dataset.to, { quiet: 'quiet' in b.dataset })
   else if (take) await answer(Number(take), 'back')
   else if (revert) await change(db.rpc('undo_change', { change: Number(revert) }).then(({ error }) => ({ error })), 'Undone.')
   else if (pause) {
-    const row = { kind: pause, target: b.dataset.target }
+    const row = { kind: pause, target: b.dataset.target }, i = pause === 'item' && items.find(x => String(x.id) === row.target)
+    if (i) {
+      const s = lastStart(i), on = 'on' in b.dataset, again = pauses.find(x => x.kind === 'item' && x.target === row.target)?.run
+      await change(on ? db.from('pauses').delete().match(row).select('kind') : db.from('pauses').insert(row).select('kind'), `${on ? 'Resumed' : 'Paused'}: ${words(i)}`, {
+        detail: on ? again ? 'An agent starts on it again.' : 'Agents can change it again.' : s && running(s) ? 'Its agent stops, and starts again when you resume.' : s?.state === 'waiting' ? 'It starts when you resume.' : 'Mesa did not start this work. Its agent finds out the next time it uses Mesa.' })
+    } else
     await ('on' in b.dataset ? change(db.from('pauses').delete().match(row).select('kind'), 'Resumed.') : change(db.from('pauses').insert(row).select('kind'), 'Paused.'))
   }
   else if (push) {

@@ -7,6 +7,8 @@ const icons ={
  inFlight:'M1 8h13M10 4l4 4-4 4M1 13h6',
  queued:'M1 2h14M1 8h14M1 14h9',
  parked:'M2 1v14h12V1M6 4v7M10 4v7',
+ pause:'M4 2v12M12 2v12',
+ grip:'M4 3h2M10 3h2M4 8h2M10 8h2M4 13h2M10 13h2',
  blocked:'M1 8h9M7 4l4 4-4 4M14 1v14',
  overdue:'M2 3h12v12H2zM5 0v5M11 0v5M0 13L16 6',
  done:'M1 8l4 5L15 2',

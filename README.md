@@ -22,6 +22,7 @@ Items can also say whether they are a bug, a new feature, an improvement or upke
 ## How it works
 
 - **You** use a web page. It works on a phone, can be added to the home screen, refreshes when you pull down, and has light and dark modes. The mountain at the top has a layer for each item that needs you, and it shrinks as you answer. Settings has a switch for how much moves.
+- **You steer agents' work on a board.** Each project has Parked, Queued and In flight. Drag a feature to In flight and an agent starts on it, if one can pick up the project. Each feature in flight has its own pause.
 - **You can find things.** Search covers open and closed items, projects and agents' work. On a computer, press ? for the keyboard shortcuts.
 - **Your agents** connect over [MCP](https://modelcontextprotocol.io). Claude, Claude Code, Codex and ChatGPT can connect, and so can any client that supports MCP over HTTP with OAuth.
 - **Only you answer.** The database itself refuses an approval, a decision or a comment that comes from an agent's connection. Agents cannot delete anything: items close and projects archive.

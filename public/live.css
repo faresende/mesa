@@ -188,3 +188,34 @@ code{font-family:var(--mono);font-size:.82em;overflow-wrap:anywhere}
 .working li>div{grid-column:2/-1}
 .working .empty{padding:0}
 .working>ul+details{box-shadow:inset 0 1px var(--line)}
+
+/* The board: src/board.js. The titles are buttons, so no grid sizes them: Safari gets their height wrong there. */
+.board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s6)}
+.board-column{min-width:0;padding-top:var(--s3);box-shadow:inset 0 2px var(--ink)}
+.board-column .agent-heading{margin-bottom:var(--s1)}
+.board-card{display:flex;align-items:flex-start;box-shadow:inset 0 1px var(--line);background:var(--bg);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.board-card>div{flex:1 1 0;min-width:0}
+.board-card .agent-row{box-shadow:none;padding-block:var(--s3) var(--s2)}
+.board-note{margin:0;padding-bottom:var(--s3)}
+.board-grip,.board-pause{flex:none;min-height:48px;min-width:44px;border:0;background:transparent;color:var(--muted)}
+.board-grip{width:44px;margin-left:calc(-1*var(--s3));padding:0;cursor:grab;touch-action:none}
+.board-pause{display:inline-flex;align-items:center;gap:var(--s2);padding:0 0 0 var(--s3);color:var(--accent-text);font-size:var(--size-note);line-height:var(--line-note);font-weight:550}
+@media(hover:hover) and (pointer:fine){.board-card{cursor:grab}.board-grip:hover{color:var(--ink)}}
+.board-card.is-lifted{opacity:.3}
+.board-column.is-over{background:var(--surface);box-shadow:inset 0 2px var(--accent-text),0 0 0 var(--s2) var(--surface)}
+.board-column.is-over .board-card{background:transparent}
+.board-ghost{position:fixed;top:0;left:0;z-index:95;pointer-events:none;box-shadow:inset 0 0 0 1px var(--ink),var(--shadow);padding-left:var(--s3)}
+:root[data-dragging],:root[data-dragging] *{cursor:grabbing!important}
+.move-tray{position:fixed;left:0;right:0;bottom:0;z-index:90;margin-inline:auto;max-width:560px;background:var(--bg);box-shadow:inset 0 0 0 1px var(--ink),var(--shadow);padding:var(--s3) max(var(--s4),var(--safe-right)) calc(var(--s4) + var(--safe-bottom)) max(var(--s4),var(--safe-left))}
+.move-tray>p{font-size:var(--size-note);line-height:var(--line-note);font-weight:550;margin-bottom:var(--s2)}
+.move-tray>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s2)}
+.move-tray>.close-button{position:absolute;top:0;right:max(var(--s1),var(--safe-right))}
+.move-choice{min-height:72px;border:0;padding:var(--s2);background:var(--surface);font-size:var(--size-note);line-height:var(--line-note);font-weight:550;text-align:center}
+.move-choice .icon{display:block;margin:0 auto var(--s1)}
+.move-choice:disabled,.move-choice[data-now]{color:var(--muted);background:transparent;box-shadow:inset 0 0 0 1px var(--line)}
+.move-choice.is-over{background:var(--ink);color:var(--bg)}
+@media(hover:hover) and (pointer:fine){.move-choice:not(:disabled):hover{background:var(--ink);color:var(--bg)}}
+@media(max-width:799px){.board{grid-template-columns:minmax(0,1fr)}}
+:root[data-duo-layout] .board{grid-template-columns:minmax(0,1fr)}
+:root[data-duo-layout=spread] .move-tray{left:var(--duo-fold);max-width:none}
+.project-agent-section:has(.board){width:100%}

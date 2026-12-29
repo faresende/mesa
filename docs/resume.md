@@ -3,7 +3,7 @@
 When you answer an item that says what it holds up, Mesa can start an agent to carry on. It is off until you add an agent in Settings and switch on a project.
 
 - Mesa waits a minute. Undo before the start cancels it.
-- **Start now** on a queued feature starts an agent on it at once. It works for every project an agent can pick up, also when the project is not switched on. Until an agent takes it, moving the feature to Parked or Done cancels it.
+- **Start now** on a queued feature starts an agent on it at once. So does dragging it to In flight on the board of its project, also from Parked. It works for every project an agent can pick up, also when the project is not switched on. Moving the feature back to Queued or Parked cancels it, and stops the run on your computer.
 - **Hand to an agent** on a to-do starts one with the note you wrote, after the usual minute. The to-do moves to the queue with your note on it. Until an agent has it, or if the agent fails, **Take it back** puts it on your list again. If the agent cannot finish, it logs a new to-do that says what is left.
 - Several answers in one project start one agent. Each new answer restarts the minute.
 - Your computer comes first. The cloud takes over when the computer has not been heard from for two minutes, when its agent is signed out, when it has no folder list for the project, or when it is awake but has not taken the work within two minutes.
@@ -41,6 +41,7 @@ An agent can attach one pull request, at one commit, to an item you are asked to
 ## Pause
 
 - **Pause all agents** is on the Activity page and in Settings. You can also pause one assistant, one computer or one cloud agent in Settings, and all agents in one project on the project's page.
+- **Pause** beside a feature in flight stops the run on your computer that works on it. If that run had other work too, the rest starts over without it. **Resume** starts it again. If Mesa did not start the work, a pause only refuses changes to that item.
 - While they are paused, agents can read Mesa but cannot change it, and nothing starts. What you answer in the meantime waits, and starts when you resume.
 - A run on your computer is stopped within about 15 seconds. It starts over from the beginning when you resume. Commits it had not pushed stay in its folder in `~/.config/mesa/runs`.
 - Mesa cannot stop a session it does not run, in the cloud or in an app you have open. It only refuses its changes.
