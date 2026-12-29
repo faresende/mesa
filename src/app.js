@@ -421,12 +421,37 @@ function changeRow(c) {
     <div>${known ? `<button class="text-link" data-open="${c.item_id}">${title}</button>` : `<span>${title || 'The status'}</span>`}<span class="meta">${esc(c.agent)}, ${new Date(c.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</span></div>
     ${c.undoable ? `<button class="text-action" data-revert="${c.id}" aria-label="Undo: ${DID[did(c)]} ${title}">Undo</button>` : `<span class="meta">${c.undone ? 'Undone' : c.item_id ? 'Changed since' : ''}</span>`}</li>`
 }
+// What is being worked on. Mesa knows this for its own runs. Of other assistants it only sees the changes they make.
+const clock = at => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+function ago(at) {
+  const minutes = Math.floor((Date.now() - new Date(at)) / 60000)
+  return minutes < 1 ? 'just now' : minutes < 60 ? `${minutes} min ago` : minutes < 1440 ? `${Math.floor(minutes / 60)} h ago` : day(at)
+}
+function workingNow() {
+  const here = active().map(p => p.id), shown = new Set(), link = i => `<button class="text-link" data-open="${i.id}">${esc(i.title)}</button>`
+  const row = (id, titles, note) => `<li><b>${esc(projectName(id))}</b><div>${titles}<span class="meta">${esc(note)}</span></div></li>`
+  const runs = starts.filter(s => here.includes(s.project_id) && (['waiting', 'sent'].includes(s.state) || running(s))).sort((a, b) => running(b) - running(a) || a.id - b.id).map(s => {
+    const from = items.filter(i => s.items.includes(i.id)), at = s.started_at
+    // The features the run has touched say more than the answer that set it off.
+    const on = running(s) && !merging(s) && at ? items.filter(i => i.project_id === s.project_id && i.state === 'flight' && new Date(i.updated_at) >= new Date(at)) : []
+    for (const i of on.length ? on : from) shown.add(i.id)
+    const since = at ? ` since ${day(at) === day(new Date()) ? '' : `${day(at)}, `}${clock(at)}` : ''
+    const quiet = Date.now() - new Date(s.updated_at) > 120000 ? `, last heard ${ago(s.updated_at)}` : ''
+    const after = on.length && from.some(i => !on.includes(i)) ? `. Follows ${from.map(i => `“${i.title}”`).join(', ')}` : ''
+    return row(s.project_id, (on.length ? on : from).map(link).join('') || '<span>Work in this project</span>', running(s) ? `${s.agent} is ${merging(s) ? 'merging it' : 'on it'}${since}${quiet}${after}` : startText(s))
+  })
+  const rest = items.filter(i => i.state === 'flight' && here.includes(i.project_id) && !shown.has(i.id)).sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at))
+  const fresh = i => Date.now() - new Date(i.updated_at) < 36e5, line = i => row(i.project_id, link(i), `In flight, last change ${ago(i.updated_at)}`)
+  const now = [...runs, ...rest.filter(fresh).map(line)], older = rest.filter(i => !fresh(i))
+  return `<section class="working"><h2>Working now</h2>${now.length ? `<ul>${now.join('')}</ul>` : '<p class="empty">Mesa sees no agent at work right now.</p>'}${older.length
+    ? `<details data-key="flight"${unfolded.has('flight') ? ' open' : ''}><summary><b>In flight</b><span>${older.length} with no change in the last hour</span></summary><ul>${older.map(line).join('')}</ul></details>` : ''}</section>`
+}
 async function activityView() {
   const { data, error } = await db.rpc('activity')
   if (error) throw error
   const days = Object.groupBy(data, c => new Date(c.at).toLocaleDateString('sv'))
   const name = d => d === today() ? 'Today' : d === new Date(Date.now() - 864e5).toLocaleDateString('sv') ? 'Yesterday' : day(d)
-  return `${activityHead('activity')}<div class="activity">${Object.entries(days).map(([d, list]) => `<section><h2>${name(d)}</h2>${Object.entries(Object.groupBy(list, c => c.project_id)).map(([id, group]) => `<details data-key="${d}/${esc(id)}"${unfolded.has(`${d}/${id}`) ? ' open' : ''}>
+  return `${activityHead('activity')}<div class="activity">${workingNow()}${Object.entries(days).map(([d, list]) => `<section><h2>${name(d)}</h2>${Object.entries(Object.groupBy(list, c => c.project_id)).map(([id, group]) => `<details data-key="${d}/${esc(id)}"${unfolded.has(`${d}/${id}`) ? ' open' : ''}>
       <summary><b>${esc(projectName(id))}</b><span>${esc(changesLine(group))}</span></summary><ul>${group.map(changeRow).join('')}</ul></details>`).join('')}</section>`).join('') || '<p class="empty">Agents have not changed anything in the last two weeks.</p>'}</div>`
 }
 document.addEventListener('toggle', e => { if (e.target.dataset?.key) unfolded[e.target.open ? 'add' : 'delete'](e.target.dataset.key) }, true)
@@ -1034,7 +1059,7 @@ viewport.subscribe(state => {
 // Follow a start until it is settled and show what came back, without redrawing under someone who is typing.
 setInterval(() => {
   if (!document.hidden && !document.activeElement.matches('input, textarea, select') 
-    && (starts.some(s => s.state === 'waiting' || s.state === 'sent') || items.some(i => i.deferred_until && !deferred(i) && new Date(i.deferred_until) > drawnAt))) refresh()
+    && (route().name === 'activity' && navigator.onLine || starts.some(s => s.state === 'waiting' || s.state === 'sent') || items.some(i => i.deferred_until && !deferred(i) && new Date(i.deferred_until) > drawnAt))) refresh()
 }, 15000)
 addEventListener('hashchange', async e => {
   // On the open Duo the list of projects stays where it is while the right page changes.
