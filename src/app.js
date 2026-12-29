@@ -43,9 +43,9 @@ const command = text => `<span class="code"><code>${esc(text)}</code><button typ
 const today = () => new Date().toLocaleDateString('sv')
 const day = d => new Date(d.length === 10 ? d + 'T12:00' : d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 // The notice is a popover: that is the only way to show it above an open sheet.
-function say(text, undo, detail) {
+function say(text, undo, detail, more) {
   notice.innerHTML = `<span class="notice-copy${detail ? '' : ' save-warning'}">${detail ? `<span class="notice-title">${esc(text)}</span><span class="notice-detail">${esc(detail)}</span>` : esc(text)}</span>
-    ${undo ? `<button class="button secondary" ${undo}>Undo</button>` : `<button type="button" class="close-button" data-hush aria-label="Close this message">${icon('close')}</button>`}`
+    ${undo ? `<button class="button secondary" ${undo}>Undo</button>` : `<button type="button" class="close-button" data-hush aria-label="Close this message">${icon('close')}</button>`}${more ? `<div class="notice-more">${more}</div>` : ''}`
   if (notice.matches(':popover-open')) notice.hidePopover()
   notice.showPopover()
   clearTimeout(say.t)
@@ -132,7 +132,7 @@ const viewOf = {
 const LABEL = { approve: 'To approve', do: 'To do', decide: 'Decisions', queued: 'Queued' }
 const inState = (list, state) => list.filter(i => i.state === state)
 const waiting = list => list.filter(i => i.state === 'open').sort(byUrgency)
-const deferred = i => ['open', 'queued'].includes(i.state) && i.deferred_until > today()
+const deferred = i => ['open', 'queued'].includes(i.state) && !!i.deferred_until && new Date(i.deferred_until) > Date.now()
 const onBoard = () => items.filter(i => active().some(p => p.id === i.project_id) && !deferred(i))
 const ofProject = p => items.filter(i => i.project_id === p.id && !deferred(i))
 const number = p => String(active().indexOf(p) + 1).padStart(2, '0')
@@ -259,15 +259,18 @@ function idleDays(i) {
   const days = Math.floor((Date.now() - new Date(i.updated_at)) / 864e5)
   return days >= IDLE_DAYS && ['open', 'queued'].includes(i.state) && !(i.due > today()) ? days : 0
 }
-// The day is counted on the owner's clock.
-const inDays = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv') }
-const DEFER = [['Tomorrow', 1], ['A week', 7], ['A month', 30]]
-const deferLinks = i => deferred(i) ? `<span>Deferred until ${day(i.deferred_until)}</span><button type="button" class="text-link" data-back="${i.id}">Bring it back</button>`
-  : ['open', 'queued'].includes(i.state) ? `<span>Defer</span>${DEFER.map(([label, n]) => `<button type="button" class="text-link" data-defer="${i.id}" data-days="${n}" aria-label="Defer: ${label.toLowerCase()}">${label}</button>`).join('')}` : ''
+// Defer puts an item away until tomorrow. The message after it offers the other times, on the owner's clock.
+const midnight = n => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + n); return d }
+// Three hours from now, on the next half hour.
+const laterToday = () => { const d = new Date(Date.now() + 3 * 36e5); d.setMinutes(Math.ceil(d.getMinutes() / 30) * 30, 0, 0); return d }
+const LATER = { today: ['Later today', laterToday], day: ['Tomorrow', () => midnight(1)], week: ['A week', () => midnight(7)], month: ['A month', () => midnight(30)] }
+const laterChoices = (id, now) => Object.entries(LATER).filter(([key, [, when]]) => key !== now && (key !== 'today' || when() < midnight(1)))
+  .map(([key, [label]]) => `<button type="button" class="text-link" data-defer="${id}" data-until="${key}" aria-label="Defer instead: ${label.toLowerCase()}">${label}</button>`).join('')
+const backOn = at => { const d = new Date(at); return d < midnight(1) ? `today at ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : d < midnight(2) ? 'tomorrow' : day(at) }
 let showDeferred = false
 function deferredList(list, inProject) {
   const away = list.filter(deferred).sort((a, b) => a.deferred_until.localeCompare(b.deferred_until))
-  return away.length ? `<details class="deferred"${showDeferred ? ' open' : ''}><summary>${away.length} deferred</summary><ul class="rows">${away.map(i => `<li><div><button class="text-link" data-open="${i.id}">${esc(i.title)}</button><span class="meta">${inProject ? '' : esc(projectName(i.project_id)) + ' · '}Back ${day(i.deferred_until)}</span></div><button class="button secondary" data-back="${i.id}" aria-label="Bring back: ${esc(i.title)}">Bring back</button></li>`).join('')}</ul></details>` : ''
+  return away.length ? `<details class="deferred"${showDeferred ? ' open' : ''}><summary>${away.length} deferred</summary><ul class="rows">${away.map(i => `<li><div><button class="text-link" data-open="${i.id}">${esc(i.title)}</button><span class="meta">${inProject ? '' : esc(projectName(i.project_id)) + ' · '}Back ${backOn(i.deferred_until)}</span></div><button class="button secondary" data-back="${i.id}" aria-label="Bring back: ${esc(i.title)}">Bring back</button></li>`).join('')}</ul></details>` : ''
 }
 const dropLink = i => `<button type="button" class="text-link" data-discard="${i.id}" aria-label="Drop: ${esc(i.title)}">Drop it</button>`
 // Notes in the margin.
@@ -549,8 +552,8 @@ function itemDetail(i) {
   return renderItemDetail(i, {
     project: projects.find(p => p.id === i.project_id), projectIndex: active().findIndex(p => p.id === i.project_id),
     categories: CATEGORY, shot: shots[i.shot_path], draft: drafts[i.id], today: today(), author: author(i), idleDays: idleDays(i),
-    dueLabel: i.due && day(i.due), deferred: deferred(i), deferredLabel: i.deferred_until && day(i.deferred_until),
-    resolvedLabel: i.resolved_at && day(i.resolved_at), deferHTML: deferLinks(i),
+    dueLabel: i.due && day(i.due), deferred: deferred(i), deferredLabel: i.deferred_until && backOn(i.deferred_until),
+    resolvedLabel: i.resolved_at && day(i.resolved_at),
     hasComputer: computersFor(i.project_id).length > 0, startable: startable(i), starting: starting(i), taken: taken(i), held: held(i.project_id),
     run: run && { ...run, text: startText(run) },
   })
@@ -656,7 +659,7 @@ function search() {
   const hits = find(all, text, scope), list = text || scope === 'projects' ? hits : hits.filter(i => place(i) >= 0).sort((a, b) => place(a) - place(b))
   $('#search-count').textContent = text ? `${list.length} ${list.length === 1 ? 'result' : 'results'}` : scope === 'projects' ? 'All projects' : 'Opened last'
   $('#search-results').innerHTML = list.map(x => scope === 'projects' ? `<li><a class="search-result" href="#project/${esc(x.id)}"><strong>${esc(x.name)}</strong><span class="meta">${esc(standing(x))}</span></a></li>`
-    : `<li ${inkFor(x.project_id)}><button type="button" class="search-result" data-found="${x.id}"><strong>${esc(x.title)}</strong><span class="meta">${esc(projectName(x.project_id))} · ${x.state === 'done' ? OUTCOME[x.outcome] : deferred(x) ? 'Back ' + day(x.deferred_until) : STATE[x.state] ?? KIND[x.type]}</span></button></li>`).join('')
+    : `<li ${inkFor(x.project_id)}><button type="button" class="search-result" data-found="${x.id}"><strong>${esc(x.title)}</strong><span class="meta">${esc(projectName(x.project_id))} · ${x.state === 'done' ? OUTCOME[x.outcome] : deferred(x) ? 'Back ' + backOn(x.deferred_until) : STATE[x.state] ?? KIND[x.type]}</span></button></li>`).join('')
     || `<li class="empty">${text ? 'Nothing here with these words.' : 'Nothing opened here yet. Type to search.'}</li>`
 }
 function openHelp() {
@@ -717,7 +720,9 @@ function hold(area) {
   const attribute = [...el.attributes].find(a => a.name.startsWith('data-') && a.value && a.name !== 'data-kind')
   return () => { if (!el.isConnected && attribute) area.querySelector(`${el.localName}[${attribute.name}="${CSS.escape(attribute.value)}"]`)?.focus({ preventScroll: true }) }
 }
+let drawnAt = 0
 function page(r, html, kept) {
+  drawnAt = Date.now()
   const spot = main.scrollTop, side = panel.scrollTop, refocus = [hold(main), hold(panel)]
   header(r)
   let detail = false, projectPage = null
@@ -792,11 +797,13 @@ const next = (i, value, comment) => value === 'reopen' ? { state: i.type === 'fe
 const words = i => i.title.trim().replace(/[^.!?]$/, '$&.')
 
 // The page answers at once and the save follows. A save that fails brings the item back.
-async function settle(i, to, query, { title, detail, undo, moment }) {
+async function settle(i, to, query, { title, detail, undo, more, moment }) {
   const id = i.id, before = waiting(onBoard()).map(x => ({ ...x })), old = { ...i }
   const rows = [...main.querySelectorAll('.work-item')].map(x => +x.dataset.listItem), at = rows.indexOf(id), neighbour = rows[at + 1] ?? rows[at - 1] ?? null
   const picture = moments.capture(String(id)), leaves = !(to.state === 'open' || to.deferred_until === null)
   const inPanel = panel.contains(document.activeElement), inSheet = itemDialog.open
+  // Another time for an item that is already away: only the message changes.
+  const again = moment.kind === 'defer' && deferred(old), inNotice = notice.contains(document.activeElement)
   Object.assign(i, to)
   edits++
   delete drafts[id]
@@ -807,15 +814,16 @@ async function settle(i, to, query, { title, detail, undo, moment }) {
   }
   dismiss(itemDialog, true)
   const drawn = drawNow()
-  if (drawn && leaves) {
+  if (drawn && leaves && !again) {
     const target = isSpread() && inPanel ? $('#dialog-title') : inSheet || !document.activeElement || document.activeElement === document.body
       ? main.querySelector(`[data-check="${neighbour}"]`) ?? main.querySelector(`[data-open="${neighbour}"]`) ?? main : null
     target?.focus({ preventScroll: true })
   }
   const left = waiting(onBoard()), gone = of => before.some(of) && !left.some(of)
   const mile = { all: gone(() => true), project: gone(x => x.project_id === old.project_id), section: gone(x => x.type === old.type), overdue: gone(x => x.due < today()) }
-  say(title, undo, detail || moments.aside(moment.kind, mile))
-  if (drawn) {
+  say(title, undo, detail || moments.aside(moment.kind, mile), more)
+  if (again && inNotice) notice.querySelector('.button')?.focus({ preventScroll: true })
+  if (drawn && !again) {
     if (['hand', 'defer', 'drop'].includes(moment.kind)) moments.transfer(moment.kind, picture, moment)
     else moments.run(moment.kind, picture, { answer: moment.answer, milestones: mile })
   }
@@ -836,12 +844,14 @@ async function settle(i, to, query, { title, detail, undo, moment }) {
 }
 const saved = (id, to) => now => db.from('items').update(to).eq('id', id).eq('updated_at', now.updated_at).select('id, updated_at')
 
-// Puts an item away until a day. A date still ahead brings it back in time for it.
-async function defer(id, until) {
-  const i = items.find(x => x.id === id), back = until && i.due > today() && i.due < until ? i.due : until
-  const to = { deferred_until: until }
-  return settle(i, to, saved(id, to), until ? { title: `Deferred: ${words(i)}`, detail: `It comes back ${day(back)}.`, undo: `data-back="${id}"`, moment: { kind: 'defer', returnDate: day(back) } }
-    : { title: `Back: ${words(i)}`, moment: { kind: 'undo' } })
+// Puts an item away. A date still ahead brings it back in time for it.
+async function defer(id, key) {
+  const i = items.find(x => x.id === id)
+  if (!key) return settle(i, { deferred_until: null }, saved(id, { deferred_until: null }), { title: `Back: ${words(i)}`, moment: { kind: 'undo' } })
+  const until = LATER[key][1](), due = i.due > today() ? new Date(i.due + 'T00:00') : until
+  const to = { deferred_until: new Date(Math.min(until, due)).toISOString() }, back = backOn(to.deferred_until)
+  return settle(i, to, saved(id, to), { title: `Deferred: ${words(i)}`, detail: `It comes back ${back}.`, undo: `data-back="${id}"`, more: laterChoices(id, key),
+    moment: { kind: 'defer', returnDate: back } })
 }
 const MOMENT = { done: 'done', approved: 'approve', 'sent back': 'sendback', decided: 'decide', withdrawn: 'drop', reopen: 'undo' }
 async function answer(id, value, fromList, option) {
@@ -931,7 +941,7 @@ document.addEventListener('click', async e => {
   else if (b.dataset.only) { only = only === b.dataset.only ? null : b.dataset.only; await draw(); main.querySelector(`[data-only="${b.dataset.only}"]`)?.focus({ preventScroll: true }) }
   else if (away || back) {
     b.disabled = true
-    try { await defer(+(away ?? back), away ? inDays(+b.dataset.days) : null) }
+    try { await defer(+(away ?? back), away && (b.dataset.until ?? 'day')) }
     catch (err) { say(`That did not work: ${err.message}`) }
     finally { b.disabled = false }
   }
@@ -1021,9 +1031,10 @@ viewport.subscribe(state => {
   }
 })
 
-// Follow a start until it is settled, without redrawing under someone who is typing.
+// Follow a start until it is settled and show what came back, without redrawing under someone who is typing.
 setInterval(() => {
-  if (!document.hidden && !document.activeElement.matches('input, textarea, select') && starts.some(s => s.state === 'waiting' || s.state === 'sent')) refresh()
+  if (!document.hidden && !document.activeElement.matches('input, textarea, select') 
+    && (starts.some(s => s.state === 'waiting' || s.state === 'sent') || items.some(i => i.deferred_until && !deferred(i) && new Date(i.deferred_until) > drawnAt))) refresh()
 }, 15000)
 addEventListener('hashchange', async e => {
   // On the open Duo the list of projects stays where it is while the right page changes.

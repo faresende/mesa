@@ -17,7 +17,7 @@ When several agents work on several projects, what they need from you ends up bu
 | **Decision** | An open question, with answers you can tap, one of them recommended |
 | **Feature** | Work for agents: queued, in flight or parked. It never counts as needing you |
 
-Items can also say whether they are a bug, a new feature, an improvement or upkeep, and one tap shows only those. You can defer an item, and it stays out of the way until the day you chose. One nobody has touched for two weeks says how long it has been idle, so you can drop it. Each project also has a short status, so you can see where everything stands.
+Items can also say whether they are a bug, a new feature, an improvement or upkeep, and one tap shows only those. You can defer an item, and it stays out of the way until tomorrow, or later today, in a week or in a month. One nobody has touched for two weeks says how long it has been idle, so you can drop it. Each project also has a short status, so you can see where everything stands.
 
 ## How it works
 
