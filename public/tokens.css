@@ -102,9 +102,9 @@ input,textarea{caret-color:var(--accent-text)}
  --stamp-ink:#17242F;--motion-speed:1;--motion-strike-stagger:20;--motion-drag-slop:8;--motion-press:100ms;--motion-press-scale:.88;--motion-tick-scale:1.09;--motion-stamp-scale:1.6;--motion-stamp-under:.96;--motion-fold-scale:.04;--motion-sound-stamp:55;--motion-sound-tick:25;--motion-haptic-tick:8;--motion-haptic-gap:20;--motion-haptic-end:5;--motion-tick:230ms;--motion-strike:260ms;
  --motion-row:700ms;--motion-undo:380ms;--motion-count:360ms;--motion-hill:700ms;
  --motion-stamp:700ms;--motion-scene:2400ms;--motion-detail:320ms;--motion-caret:420ms;
- --motion-opening:540ms;--motion-opening-stagger:240;--motion-lift:140ms;
+ --motion-opening:540ms;--motion-opening-stagger:240;
  --motion-ease:cubic-bezier(.2,.8,.2,1);--motion-weight:cubic-bezier(.5,0,.8,.45);
- --motion-rise:12;--motion-drop:20;--motion-shift:28;--motion-lift-distance:3;
+ --motion-rise:12;--motion-drop:20;--motion-shift:28;
  --motion-opening-distance:16;--motion-settle:3;--motion-tilt:5;--motion-stamp-angle:-7;
  --motion-count-distance:12;--motion-fleck-distance:24;--motion-fleck-size:3;
  --motion-swipe-threshold:88;--motion-swipe-resistance:.58;--motion-sheet-threshold:104;
