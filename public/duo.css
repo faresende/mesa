@@ -16,7 +16,6 @@
 :root[data-duo-layout] .hero-statement[data-digits="3"]{--size-count:72px;--line-count:72px}
 :root[data-duo-layout] .hero-statement[data-digits="4"]{--size-count:52px;--line-count:52px}
 :root[data-duo-layout] .hero-notes{display:none}
-:root[data-duo-layout] .inserted{margin-bottom:12px}
 /* The callout becomes the only second line. Brand + summary = 48 + 44; the final logo clears its rule by 4px. */
 :root[data-duo-layout] .summary{position:sticky;top:0;grid-template-columns:1.35fr .85fr 1.25fr 1.05fr;margin:0}
 :root[data-duo-layout] .summary-choice{height:44px;padding:8px 4px;gap:4px;justify-content:flex-start;font-size:var(--size-label);line-height:var(--line-label);box-shadow:none}

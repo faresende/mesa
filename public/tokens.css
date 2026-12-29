@@ -25,8 +25,6 @@
  --note-inset:24px;
  --phone-indent:24px;
  --utility-height:720px;--utility-screen-share:80dvh;
- /* Newsreader hhea: 1470/-530, 2000 UPM. Ex-height is supplied by the actual font. */
- --baseline-from-centre:.235em;--insert-gap:.12ex;--insert-overshoot:.012em;
 }
 *{box-sizing:border-box}
 html{background:var(--bg);color:var(--ink);font-family:var(--serif);font-synthesis:none;font-optical-sizing:auto;scrollbar-color:var(--muted) var(--bg)}

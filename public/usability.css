@@ -141,11 +141,10 @@
 .home-sheet>.hero{margin-bottom:var(--s3)}
 .home-sheet>.categories{margin-top:var(--s1)}
 :root[data-compact=true] .categories{gap:var(--s4)}
-:root[data-compact=true]:not([data-duo-layout=spread]) .hero-statement{top:var(--s1)}
+.home-sheet .hero-statement{top:var(--s2)}
 .home-sheet>.categories+.sheet-rule>:is(.owner-section,.queued-section):first-child{padding-top:var(--s2)}
 :root[data-compact=true] .home-sheet>.summary .summary-choice{padding-inline:var(--s3) 0}
 :root[data-compact=true] .home-sheet>.summary .summary-choice:first-child{padding-left:0}
-:root[data-compact=true] .hero .inserted .icon{width:14px;height:14px}
 /* A list with nothing in it is one line while another list has work. */
 .home-sheet .sheet-rule:has(.work-item) .owner-section:has(>.empty){padding-block:var(--s2)}
 .home-sheet .sheet-rule:has(.work-item) .owner-section:has(>.empty)>.section-title{margin:0}

@@ -358,7 +358,7 @@ function home(r) {
   if (!n && !r.view && !only) return `<div class="home-sheet is-clear">${pauseNote()}${trouble(active())}<section class="hero clear-landscape" aria-labelledby="home-title">${hillScene('home')}<div class="hero-count" data-count="total">0</div>
       <h1 id="home-title" class="clear-title"><span>Nothing </span><span>needs you.</span></h1><div class="clear-foot">${figures(list, r.base, null)}<button class="button secondary" data-form="item">${icon('add')}${active().length ? 'Add an item' : 'Create your first project'}</button></div></section>${away}</div>`
   return `<div class="home-sheet"><section class="hero" aria-labelledby="home-title">${hillScene('home')}<div class="hero-statement" data-digits="${String(n).length}"><div class="hero-count" data-count="total" aria-hidden="true">${n}</div>
-      <h1 id="home-title"><span class="unseen">${n || ''} </span><em class="mark inserted">${!n ? 'Nothing' : n === 1 ? 'item' : 'items'}${icon('caret')}</em><br><span class="need-line">${n < 2 ? 'needs' : 'need'} you.</span></h1></div></section>
+      <h1 id="home-title"><span class="unseen">${n || ''} </span><em class="mark inserted">${!n ? 'Nothing' : n === 1 ? 'item' : 'items'}</em><br><span class="need-line">${n < 2 ? 'needs' : 'need'} you.</span></h1></div></section>
     ${summary(list, r)}${pauseNote()}${trouble(active())}<div class="sheet-rule">${lists(picked(list), r.view)}${r.view ? '' : away}</div>${r.view || isDuo() ? '' : projectsSection()}</div>`
 }
 
