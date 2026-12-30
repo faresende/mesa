@@ -531,7 +531,7 @@ async function pushOff() {
 const badge = () => navigator.setAppBadge?.(waiting(onBoard()).length).catch(() => {})
 
 async function settings() {
-  const [{ data }, push, { data: keys }] = await Promise.all([db.auth.oauth.listGrants(), pushSection(), db.from('readers').select('id, name, project_id, created_at').order('id')])
+  const [{ data }, push, { data: keys }] = await Promise.all([db.auth.oauth.listGrants(), pushSection(), db.from('readers').select('id, name, project_id, starts, created_at').order('id')])
   const grants = data ?? [], readers = keys ?? []
   const removed = projects.filter(p => p.archived)
   const rows = (list, empty) => list.length ? `<ul class="rows">${list.join('')}</ul>` : `<p class="settings-copy">${empty}</p>`
@@ -557,11 +557,12 @@ async function settings() {
         ${field('Its token, stored encrypted', '<input name="token" type="password" required minlength="8" maxlength="500" autocomplete="off">')}<button class="button secondary">Add</button></form></section>
     <section><h2>Connect an assistant</h2><p>Add this address as a custom connector or MCP server. You sign in and approve it once.</p>${command(SUPABASE_URL + '/functions/v1/mcp')}
       ${rows(grants.map(g => `<li><span>${esc(g.client.name)}<span class="meta">Since ${day(g.granted_at)}${paused('client', g.client.id) ? ' · paused' : ''}</span></span>${pauseButton('client', g.client.id)}${small('Disconnect', `data-revoke="${esc(g.client.id)}"`)}</li>`), 'None connected yet.')}</section>
-    <section><h2>Show running work elsewhere</h2><p class="settings-copy">A key lets another page of yours show what agents are working on now in one project. It reads that and nothing else.</p>
+    <section><h2>Show running work elsewhere</h2><p class="settings-copy">A key lets another page of yours show what agents are working on now in one project. It reads that and nothing else, unless you also let it start agents.</p>
       ${newKey ? `<div class="token"><p>Copy the key for ${esc(newKey.name)}. It is not shown again.${command(JSON.stringify({ url: SUPABASE_URL, key: SUPABASE_KEY, token: newKey.token }))}</p></div>` : ''}
-      ${readers.length ? rows(readers.map(r => `<li><span>${esc(r.name)}<span class="meta">${esc(projects.find(p => p.id === r.project_id)?.name ?? r.project_id)} · since ${day(r.created_at)}</span></span>${small('Remove', `data-unread="${r.id}"`)}</li>`)) : ''}
+      ${readers.length ? rows(readers.map(r => `<li><span>${esc(r.name)}<span class="meta">${esc(projects.find(p => p.id === r.project_id)?.name ?? r.project_id)} · ${r.starts ? 'can start agents · ' : ''}since ${day(r.created_at)}</span></span>${small('Remove', `data-unread="${r.id}"`)}</li>`)) : ''}
       ${active().length ? `<form class="inline-form" data-form="reader">${field('Add a key', '<input name="label" required maxlength="80" autocomplete="off" placeholder="Where it is used">')}
-        ${field('Project', `<select name="project">${active().map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>`)}<button class="button secondary">Add</button></form>` : ''}</section>
+        ${field('Project', `<select name="project">${active().map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>`)}
+        <label class="check-row"><input type="checkbox" name="starts"><span class="drawn-check" aria-hidden="true">${icon('done')}</span><span>It can also start agents on work it sends</span></label><button class="button secondary">Add</button></form>` : ''}</section>
     <section><h2>Keyboard</h2><p class="settings-copy">Press / to search and ? to see every shortcut.</p>${small('Keyboard shortcuts', 'data-help')}</section>
     <section><h2>Removed projects</h2>${rows(removed.map(p => `<li><span>${esc(p.name)}</span>${small('Restore', `data-restore="${esc(p.id)}"`)}</li>`), 'None. A removed project keeps its items and can come back.')}</section>
     <section>${small('Sign out', 'data-signout')}</section></div>`
@@ -959,7 +960,7 @@ const FORMS = {
   },
   async reader(f) {
     const name = f.label.value.trim()
-    const { data, error } = await db.rpc('add_reader', { name, project: f.project.value })
+    const { data, error } = await db.rpc('add_reader', { name, project: f.project.value, starts: f.starts.checked })
     if (error) return say(`Not saved: ${because(error)}`)
     newKey = { name, token: data }
     await refresh()
