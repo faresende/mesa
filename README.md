@@ -30,6 +30,7 @@ Items can also say whether they are a bug, a new feature, an improvement or upke
 - **You can stop and undo.** Pause every agent, one agent or one project. The Activity page shows what is being worked on now and sums up what agents changed, and each change has an Undo.
 - **Work can resume by itself.** This is optional. When you answer something that held work up, Mesa starts an agent on your computer, or in the cloud when that is asleep. Agents open pull requests and are told never to merge, and to deploy only what you handed over with a note that asks for it.
 - **You can run a command on your computer.** Optionally connect your own Outpost relay to show Run beside shell commands. [Setup and risks](docs/run.md).
+- **You can start work from your own pages.** A key lets a button elsewhere hand work to an agent and show how it is going. [How that works](docs/resume.md#start-an-agent-from-another-page).
 - **You can hand a to-do back.** Write what an agent should do in the note and tap Hand to an agent. It starts within a minute, and you can take the to-do back until then.
 - **An approval can merge.** An agent can attach a pull request to what it asks you to approve. Your own computer then merges the commit you looked at, and can put it live. [How that works](docs/resume.md).
 

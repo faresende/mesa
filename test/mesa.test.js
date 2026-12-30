@@ -871,3 +871,67 @@ test('a key shows what is running in one project, and nothing else', async () =>
   assert.ifError((await owner.rpc('remove_reader', { reader })).error)
   assert.ok((await reads()).error)
 })
+
+test('a key that may start agents hands over work, and one that only reads does not', async () => {
+  const anyone = createClient(env.API_URL, env.PUBLISHABLE_KEY, { auth: { persistSession: false } })
+  for (const project of ['ask-me', 'ask-not']) await call('set_project', { project, name: project })
+  const key = async (project, starts) => { const { data, error } = await owner.rpc('add_reader', { name: 'Page', project, starts }); assert.ifError(error); return data }
+  const token = await key('ask-me', true), reads = await key('ask-me', false), elsewhere = await key('ask-not', true)
+  const ask = (over = {}) => anyone.rpc('ask_agent', { token, ref: 'bed-3', title: 'Water bed 3', detail: 'It is dry.', ...over })
+  const stands = async (t = token) => (await anyone.rpc('asked_work', { token: t, refs: ['bed-3', 'gone'] })).data
+
+  assert.match((await ask({ token: reads })).error.message, /only reads/)
+  assert.match((await ask({ token: 'mesa_read_wrong' })).error.message, /Unknown key/)
+  assert.equal(await stands(reads), null)
+  // Nobody to do it: nothing is left behind.
+  assert.equal((await ask()).error.details, 'no_agent')
+  assert.deepEqual(await stands(), [])
+
+  const { data: computer } = await owner.rpc('add_computer', { name: 'Garden shed' })
+  const claim = async (running = []) => { const { data, error } = await anyone.rpc('claim_start', { token: computer, can: ['ask-me', 'ask-not'], running, room: true }); assert.ifError(error); return data[0] }
+  await claim()
+  assert.ifError((await owner.from('pauses').insert({ kind: 'project', target: 'ask-me' })).error)
+  assert.equal((await ask()).error.details, 'paused')
+  assert.ifError((await owner.from('pauses').delete().eq('target', 'ask-me')).error)
+
+  // Pressed twice at the same moment: one item, one start.
+  const [a, b] = await Promise.all([ask(), ask()])
+  assert.ifError(a.error); assert.ifError(b.error)
+  assert.equal(a.data, b.data)
+  const item = async () => (await owner.from('items').select('type, state, outcome, detail, ref, logged_by, comment').eq('id', a.data).single()).data
+  assert.deepEqual(await item(), { type: 'feature', state: 'flight', outcome: null, detail: 'It is dry.', ref: 'ask-bed-3', logged_by: 'Page', comment: null })
+  assert.deepEqual(await stands(), [{ ref: 'bed-3', item: a.data, agent: null, state: 'waiting' }])
+  assert.deepEqual(await stands(elsewhere), [])
+
+  const run = await claim()
+  assert.deepEqual(run.items, [a.data])
+  assert.equal((await stands())[0].state, 'working')
+  assert.ifError((await ask({ detail: 'Changed.' })).error)
+  assert.equal((await item()).detail, 'It is dry.')
+  assert.equal(await claim([run.start]), undefined)
+  assert.ifError((await anyone.rpc('report_start', { token: computer, start: run.start })).error)
+  assert.equal((await stands())[0].state, 'ended')
+
+  // Done, then asked again: the same item goes round once more, with the new words.
+  await call('update_item', { id: a.data, outcome: 'done' })
+  assert.equal((await stands())[0].state, 'done')
+  assert.equal((await ask({ detail: 'Still dry.' })).data, a.data)
+  assert.deepEqual([(await item()).state, (await item()).detail, (await item()).outcome], ['flight', 'Still dry.', null])
+  const again = await claim()
+  assert.ifError((await anyone.rpc('report_start', { token: computer, start: again.start, error: 'It broke.' })).error)
+  assert.equal((await stands())[0].state, 'failed')
+
+  // An item with the plain name is out of its reach, and so is the owner's comment.
+  const own = await log({ project: 'ask-me', title: 'Mine', ref: 'pr-1' })
+  const other = await ask({ ref: 'pr-1', title: 'Not yours' })
+  assert.notEqual(other.data, own.id)
+  assert.equal((await owner.from('items').select('title').eq('id', own.id).single()).data.title, 'Mine')
+
+  // It stops at thirty an hour.
+  let last; for (let n = 0; n < 30 && !last?.error; n++) last = await ask({ ref: 'many' })
+  assert.equal(last.error?.details, 'too_many')
+
+  const { data: shed } = await owner.from('runners').select('id').eq('name', 'Garden shed').single()
+  await owner.rpc('remove_runner', { runner: shed.id })
+  for (const r of (await owner.from('readers').select('id')).data) await owner.rpc('remove_reader', { reader: r.id })
+})

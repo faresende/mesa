@@ -50,7 +50,22 @@ curl -s "$URL/rest/v1/rpc/running_work" -H "apikey: $KEY" -H 'content-type: appl
 [{"id": 12, "agent": "Mini", "since": "2026-12-29T10:00:00+00:00", "items": ["Water the garden"]}]
 ```
 
-The key reads that and nothing else. Keep it on the server, because it shows the titles of the items. Remove it in Settings to cut the page off. A run by a cloud agent is listed only for its first ten minutes, since it never says that it ended.
+The key reads that and nothing else, unless you also let it start agents. Keep it on the server, because it shows the titles of the items. Remove it in Settings to cut the page off. A run by a cloud agent is listed only for its first ten minutes, since it never says that it ended.
+
+### Start an agent from another page
+
+Tick **It can also start agents on work it sends** when you add the key. A button on your page can then hand work over:
+
+```sh
+curl -s "$URL/rest/v1/rpc/ask_agent" -H "apikey: $KEY" -H 'content-type: application/json' \
+  -d "{\"token\":\"$TOKEN\",\"ref\":\"bed-3\",\"title\":\"Water bed 3\",\"detail\":\"It is dry since Monday.\"}"
+```
+
+- It makes a feature with the ref `ask-bed-3`, starts an agent on it at once, and answers with the item's id. It cannot touch other items.
+- Asking again while an agent has it changes nothing. After the agent ended, it starts again with the new text.
+- `asked_work` with the token and `refs`, such as `["bed-3"]`, says where each one stands: `waiting`, `working`, `ended`, `failed` or `done`. It answers `null` when the key only reads.
+- Pauses hold. A key can start 30 times an hour.
+- Whoever has this key can put an agent to work on your computer. Let only pages that check who you are use it, and mark words written by other people as quotes in `detail`.
 
 ## Pause
 
