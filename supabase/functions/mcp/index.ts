@@ -22,6 +22,21 @@ const LOCAL = /^(localhost|.*\.(localhost|local|internal|test)|0\.0\.0\.0|127\..
 const link = z.url({ protocol: /^https?$/ }).refine(url => !LOCAL.test(new URL(url).hostname), {
   message: 'This address only opens on one computer or network, and the owner reads Mesa on a phone. Attach a screenshot with attach_screenshot, or use a public address.',
 })
+// A command left in the running text gets no copy button. Only lines that start with one, or end in one after a colon, count.
+const COMMAND = /(?:^|:[ \t]+)[ \t]*(?:(?:\d+[.)]|[-*])[ \t]+)?(?:\$[ \t]+)?((?:(?:git|gh|npm|npx|pnpm|brew|curl|ssh|scp|rsync|sudo|cd|chmod|launchctl|xcrun|xcodebuild|docker|supabase|wrangler)[ \t]+(?!(?:and|or|is|are|was|has|on|in|with|for|to|the|needs|can|will|must|not)\b)\S|(?:node|python3?|sh|bash|zsh)[ \t]+\S+\.(?:[cm]?js|ts|py|sh)\b).*)$/m
+const FENCE = /^[ \t]*```(.*)\n([^]*?)(?:^[ \t]*```|$(?![^]))|^[ \t]*```.*?```/gm
+// These work on the folder they run in. The owner pastes each block into a new Terminal, which opens in the home folder.
+const HERE = /(?:^|&&|;|\|)[ \t]*(?:git[ \t]+(?!-C\b|clone\b|config[ \t]+--global\b|--version\b)|(?:npm|pnpm)[ \t]+(?!.*(?:[ \t]-g\b|--global\b)|login\b|--version\b)|xcodebuild[ \t]|docker[ \t]+compose[ \t]|(?:(?:node|python3?|sh|bash|zsh)[ \t]+)?(?:\.{1,2}\/|(?![~\/$"'-])[\w-]+\/)\S)/m
+const text = (max: number) => z.string().max(max).superRefine((value, ctx) => {
+  const refuse = (message: string) => ctx.addIssue({ code: 'custom', message })
+  const loose = value.replace(FENCE, '').replace(/`[^`\n]+`/g, '').match(COMMAND)
+  if (loose) refuse(`Put each command in its own \`\`\` fence, so the owner gets a copy button, and leave it out of the running text: "${loose[1].slice(0, 80)}". If this is not a command, reword it.`)
+  for (const [whole, language = '', body] of value.matchAll(FENCE)) {
+    if (!/^(?:(?:sh|bash|zsh|shell)\b|$)/.test(language.trim())) continue
+    const code = body ?? whole.trim().slice(3, -3), here = code.search(HERE), there = code.search(/(?:^|&&|;)[ \t]*cd[ \t]+["']?(?:~|\/|\$HOME)/m)
+    if (here >= 0 && (there < 0 || there > here)) refuse(`This command depends on the folder it runs in, and the owner pastes it into a new Terminal. Start every fence with the full path, such as cd ~/code/garden && git status: "${code.trim().slice(0, 80)}"`)
+  }
+})
 const UNSEEN = 'The owner has nothing to look at yet. Call attach_screenshot for this item now, or add a public preview link.'
 
 const id = z.number().int().positive()
@@ -29,8 +44,8 @@ const project = z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/).describe('Project 
 const fields = {
   category: z.enum(['bug', 'new', 'improvement', 'upkeep']).nullable().describe('bug: something works wrong. new: something it could not do before. improvement: something it does already, made better. upkeep: accounts, keys, updates and other chores'),
   title: z.string().min(1).max(200).describe('For do, approve and decide, start with what the owner has to do'),
-  detail: z.string().max(4000).describe('Why it matters and what changed, in plain words'),
-  steps: z.array(z.string().max(2000)).max(20).describe('For type do: one action per step. Put each command the owner has to run in its own ``` fence, so it gets a copy button, and say where to run it'),
+  detail: text(4000).describe('Why it matters and what changed, in plain words. Put each command the owner may run in its own ``` fence, so it gets a copy button, and say on which computer. Each one is pasted into a new Terminal, so start it with cd and the full path when it needs a folder. Mesa refuses commands in the running text, and ones that miss their folder'),
+  steps: z.array(text(2000)).max(20).describe('For type do: one action per step. Put each command the owner has to run in its own ``` fence, so it gets a copy button, and say on which computer. The same rules as for detail apply'),
   links: z.array(z.object({ label: z.string().max(80), url: link })).max(10).describe('Public addresses only. localhost and local network addresses are refused'),
   blocks: z.string().max(200).nullable().describe('What is held up until the owner acts. Leave out if nothing is. The owner\'s answer to an item with this set can start an agent to continue that work'),
   options: z.array(z.object({
