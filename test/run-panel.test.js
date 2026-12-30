@@ -101,7 +101,7 @@ function setup(t, { locked = false } = {}) {
   const initial = mount(doc)
   const stop = installRunPanels(doc, { url: client.url, client, storage: { getItem: key => storage.get(key), setItem: (key, value) => { storage.set(key, value); writes.push(value) } } })
   t.after(stop)
-  return { doc, client, stop, initial, writes, requests, hold: () => (startHold = pending()), fail: status => { nextError = status }, main: () => doc.querySelector('.run-main'), status: () => doc.querySelector('.run-status').textContent,
+  return { doc, client, stop, initial, writes, requests, hold: () => (startHold = pending()), fail: status => { nextError = status }, paused: over => { doc.hidden = true; run = { ...run, ...over }; doc.hidden = false; doc.listeners.filter(l => l.type === 'visibilitychange').forEach(l => l.fn({})) }, main: () => doc.querySelector('.run-main'), status: () => doc.querySelector('.run-status').textContent,
     button: text => doc.querySelectorAll('.run-panel button').find(button => button.textContent === text), starts: () => requests.filter(r => r.path === 'runs').length }
 }
 
@@ -135,6 +135,19 @@ test('a lost start is not retried on redraw or reopening and needs acknowledgeme
   h.button('I checked Outpost').click(); await settle(); assert.equal(h.main().hidden, true, 'The second tap of a double tap does not count')
   const now = Date.now(); t.mock.method(Date, 'now', () => now + 1500)
   h.button('I checked Outpost').click(); await settle(); assert.equal(h.starts(), 1); assert.equal(h.main().hidden, false)
+})
+test('a half typed hidden reply is cleared when the prompt changes, and never sent as a plain one', async t => {
+  const h = setup(t); h.initial.button.click(); await settle(); h.main().click(); await settle()
+  const reply = h.doc.querySelector('.run-reply input'); assert.equal(reply.type, 'password'); reply.value = 'half a pass'
+  h.paused({ output: '' }); await settle(); assert.equal(reply.value, 'half a pass', 'New output keeps what is being typed')
+  h.paused({ hidden: false }); await settle(); assert.equal(reply.type, 'text'); assert.equal(reply.value, '')
+})
+test('Run again leaves the start button unfocused, and a repeating key presses nothing', async t => {
+  const h = setup(t); h.initial.button.click(); await settle(); h.main().click(); await settle(); h.button('Stop').click(); await settle()
+  h.button('Run again').click(); await settle(); assert.equal(h.doc.activeElement, h.doc.querySelector('.run-panel'))
+  assert.equal(h.main().emit('keydown', { key: 'Enter', repeat: true }).defaultPrevented, true)
+  assert.equal(h.main().emit('keydown', { key: 'Enter', repeat: false }).defaultPrevented, false)
+  assert.equal(h.starts(), 1)
 })
 test('hidden replies clear immediately; Enter and implicit submits cannot answer the item', async t => {
   const h = setup(t); h.initial.button.click(); await settle(); h.main().click(); await settle()

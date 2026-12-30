@@ -237,7 +237,9 @@ export function createRunPanel(doc, model, client, actions) {
     Promise.resolve().then(() => doc.defaultView.navigator.clipboard.writeText(output.textContent))
       .then(() => { status.textContent = 'Output copied' }).catch(() => { status.textContent = 'Select the output to copy it.'; output.focus() })
   })
-  let machineSignature = '', lastOutput = '', lastEncoded, follow = true
+  // A held key repeats: one long press on Run again must not go on to start the command.
+  panel.addEventListener('keydown', e => { if (e.repeat && ['Enter', ' '].includes(e.key) && e.target.matches?.('button')) e.preventDefault() })
+  let replyFor = '', machineSignature = '', lastOutput = '', lastEncoded, follow = true
   output.addEventListener('scroll', () => { follow = output.scrollHeight - output.clientHeight - output.scrollTop < 24 }, { passive: true })
   const text = (el, value) => { if (el.textContent !== value) el.textContent = value }
   function render() {
@@ -270,6 +272,9 @@ export function createRunPanel(doc, model, client, actions) {
     }
     stop.hidden = !running; stop.disabled = !!model.busy || locked || !!model.blocked
     replyBox.hidden = !running || !machine?.input
+    // What was typed for one prompt, perhaps a password, must not show up in or go to the next.
+    const prompt = run ? run.id + !!run.hidden : ''
+    if (prompt !== replyFor) { replyFor = prompt; reply.value = '' }
     reply.type = run?.hidden ? 'password' : 'text'; reply.disabled = locked || !!model.busy || !!model.blocked
     text(replyCaption, run?.hidden ? 'Hidden reply' : 'Reply'); reply.setAttribute('aria-label', replyCaption.textContent)
     send.disabled = locked || !!model.busy || !!model.blocked
@@ -278,7 +283,7 @@ export function createRunPanel(doc, model, client, actions) {
     if (doc.activeElement === main && main.hidden) (run ? output : panel).focus({ preventScroll: true })
   }
   render()
-  return { panel, render, focus: () => panel.focus({ preventScroll: true }), focusMain: () => (main.disabled ? select : main).focus({ preventScroll: true }) }
+  return { panel, render, focus: () => panel.focus({ preventScroll: true }) }
 }
 
 export function installRunPanels(doc = document, { url, client = createOutpostClient(url), storage } = {}) {
@@ -417,7 +422,7 @@ export function installRunPanels(doc = document, { url, client = createOutpostCl
       check() { if (m.uncertain && Date.now() - m.uncertainAt < 1000) return; if (m.uncertain) { m.uncertain = false; m.again = true; m.run = null; m.message = ''; paint(m) } else load(view) },
       stop() { if (!client.loggedIn || !m.run) return; action('stop', async () => { await client.stop(m.run.id); watch(view) }) },
       reply(data, hidden) { if (!client.loggedIn || m.run?.status !== 'running') return; action('reply', async () => { await client.input(m.run.id, data, hidden); watch(view) }) },
-      again() { if (m.busy || m.run?.status === 'running') return; view.stopPoll?.(); m.run = null; m.again = true; m.message = ''; m.error = false; paint(m); view.ui.focusMain() },
+      again() { if (m.busy || m.run?.status === 'running') return; view.stopPoll?.(); m.run = null; m.again = true; m.message = ''; m.error = false; paint(m); /* Not the start button: the key may still be down. */ view.ui.focus() },
     }
     view.ui = createRunPanel(doc, m, client, actions)
     view.ui.panel.id = 'outpost-run-' + ++sequence
