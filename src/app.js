@@ -6,13 +6,14 @@ import { jump, refreshSections } from './sections.js'
 import { viewport } from './viewport.js'
 import { itemDetail as renderItemDetail, projectHead, inkIndex } from './detail.js'
 import { installDetailUI } from './detail-ui.js'
+import { installRunPanels } from './run.js'
 import { addMissingStyles } from './styles.js'
 import { mesaHill } from './hill.js'
 import { motion } from './motion.js'
 import { moments } from './moments.js'
 import { SCOPES, command as keyCommand, find } from './search.js'
 
-/* global SUPABASE_URL, SUPABASE_KEY, STYLES -- filled in by build.js */
+/* global SUPABASE_URL, SUPABASE_KEY, STYLES, OUTPOST_URL -- filled in by build.js */
 addMissingStyles(document, STYLES)
 const db = createClient(SUPABASE_URL, SUPABASE_KEY)
 const $ = s => document.querySelector(s)
@@ -592,7 +593,7 @@ function itemDetail(i) {
   const run = lastStart(i)
   return renderItemDetail(i, {
     project: projects.find(p => p.id === i.project_id), projectIndex: active().findIndex(p => p.id === i.project_id),
-    categories: CATEGORY, shot: shots[i.shot_path], draft: drafts[i.id], today: today(), author: author(i), idleDays: idleDays(i),
+    outpostUrl: OUTPOST_URL, categories: CATEGORY, shot: shots[i.shot_path], draft: drafts[i.id], today: today(), author: author(i), idleDays: idleDays(i),
     dueLabel: i.due && day(i.due), deferred: deferred(i), deferredLabel: i.deferred_until && backOn(i.deferred_until),
     resolvedLabel: i.resolved_at && day(i.resolved_at),
     hasComputer: computersFor(i.project_id).length > 0, startable: startable(i), starting: starting(i), taken: taken(i), held: held(i.project_id), paused: paused('item', i.id),
@@ -610,6 +611,7 @@ function mountDetail(kept) {
 
 const still = () => motion.mode() !== 'full'
 installDetailUI(document, { still })
+if (OUTPOST_URL) installRunPanels(document, { url: OUTPOST_URL })
 function show(dialog) {
   if (!dialog.open) dialog.showModal()
   document.body.style.overflow = 'hidden'
