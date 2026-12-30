@@ -43,7 +43,9 @@ code{font-family:var(--mono);font-size:.82em;overflow-wrap:anywhere}
 .code svg{display:block;width:16px;margin:auto;fill:none;stroke:currentColor;stroke-width:1.4}
 @media(hover:hover) and (pointer:fine){.code button:hover{color:var(--accent-text)}}
 
-.trouble{display:flex;align-items:center;justify-content:space-between;gap:var(--s4);margin:var(--s3) 0;padding:var(--s3) var(--s4);box-shadow:inset 0 0 0 1px var(--danger);color:var(--danger);font-size:var(--size-note);line-height:var(--line-note)}
+.trouble{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s4);margin:var(--s3) 0;padding:var(--s3) var(--s4);box-shadow:inset 0 0 0 1px var(--danger);color:var(--danger);font-size:var(--size-note);line-height:var(--line-note)}
+.trouble p{flex:1 1 240px;margin:0}
+.trouble-actions{display:flex;flex:none;gap:var(--s2)}
 .trouble .button{flex:none}
 
 /* Above open sheets, where a normal element would be hidden. */

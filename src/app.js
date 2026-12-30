@@ -120,6 +120,7 @@ function startText(s) {
   const asleep = !cloud() && computersFor(s.project_id).length && !computersFor(s.project_id).some(awake)
   if (s.state === 'waiting') return (s.note ? `${s.note} ` : '') + (held(s.project_id) ? 'Waits until you resume agents' : asleep ? `Waits for ${computersFor(s.project_id)[0].name} to wake up`
     : !merging(s) && starts.some(x => x.project_id === s.project_id && running(x)) ? 'Starts when the current run in this project ends' : new Date(s.due_at) > Date.now() ? (merging(s) ? 'Merges in about a minute' : 'Work resumes in about a minute') : 'Starts in a moment')
+  if (s.state === 'finished' && s.error) return `Did not get done${by}. You dismissed it ${day(s.updated_at)}`
   if (s.note && s.state !== 'failed') return s.note + (running(s) ? ' Work goes on.' : '')
   return { sent: `Starting ${s.agent}`, started: `Picked up${by} ${day(s.updated_at)}`, finished: `Picked up${by}, run ended ${day(s.updated_at)}`, failed: s.runner_id && s.agent ? `Failed${by}` : 'Failed to start' }[s.state]
 }
@@ -337,7 +338,7 @@ const workBoard = list => `<div class="board">${COLUMNS.map(([state, name, mark]
   return `<section class="board-column" data-column="${state}"><h3 class="agent-heading">${icon(mark)}<span>${name} · ${own.length}</span></h3>${own.map(boardCard).join('') || `<p class="empty">${EMPTY[state]}</p>`}</section>` }).join('')}</div>`
 
 const trouble = list => starts.filter(s => s.state === 'failed' && list.some(p => p.id === s.project_id)).map(s => `<div class="trouble" role="alert">
-  <p>Work on ${esc(projectName(s.project_id))} did not get done. ${esc(s.error)}</p><button class="button secondary" data-retry="${s.id}">Try again</button></div>`).join('')
+  <p>Work on ${esc(projectName(s.project_id))} did not get done. ${esc(s.error)}</p><div class="trouble-actions"><button class="button secondary" data-retry="${s.id}">Try again</button><button class="button secondary" data-dismiss-run="${s.id}">Dismiss</button></div></div>`).join('')
 
 const sectionCount = (kind, n, p) => `<span class="meta section-count" data-count="${kind}"${p ? ` data-count-project="${esc(p.id)}"` : ''}>${n}</span>`
 const showAll = p => `<div class="filter-caption"><a href="#${p ? 'project/' + esc(p.id) : 'home'}">Show everything</a></div>`
@@ -1030,6 +1031,7 @@ document.addEventListener('click', async e => {
   }
   else if ('modeToggle' in b.dataset) theme.set('mode', getComputedStyle(root).colorScheme === 'dark' ? 'light' : 'dark')
   else if (retry) await change(db.rpc('retry_start', { start: Number(retry) }).then(({ error }) => ({ error })), 'Trying again.')
+  else if ('dismissRun' in b.dataset) await change(db.rpc('dismiss_start', { start: Number(b.dataset.dismissRun) }).then(({ error }) => ({ error })), 'Dismissed. The item still says what happened.')
   else if (move) await moveTo(Number(move), b.dataset.to, { quiet: 'quiet' in b.dataset })
   else if (take) await answer(Number(take), 'back')
   else if (revert) await change(db.rpc('undo_change', { change: Number(revert) }).then(({ error }) => ({ error })), 'Undone.')
