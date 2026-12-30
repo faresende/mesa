@@ -100,6 +100,7 @@ async function atWork(supabase: any, answer: ReturnType<typeof ok>, project?: st
     const on = `${s.project_id}, items ${(s.items.some((i) => !s.off.includes(i)) ? s.items.filter((i) => !s.off.includes(i)) : s.items).join(', ')}: `, who = s.agent ?? 'an agent', since = s.started_at ?? s.updated_at
     if (s.state === 'started' && s.items.every((i) => s.off.includes(i))) return on + 'the owner stopped this run.'
     if (s.state === 'waiting' || s.state === 'sent') return on + 'Mesa is about to start an agent, or waits until one can take it.'
+    if (s.state === 'finished' && s.error) return on + `the run did not get done: ${s.error} The owner dismissed it at ${s.updated_at}, so do not start it again unless they ask.`
     if (s.state === 'finished') return on + `${who} ended its run at ${s.updated_at}.${s.note ? ` ${s.note}` : ''} What it did is in the items and the status of the project.`
     if (s.state === 'failed') return on + `the run failed at ${s.updated_at}${s.error ? `: ${s.error}` : ''}. Mesa may try again. Ask the owner before you take it over.`
     // A computer reports every few seconds. An agent in the cloud never says that it ended.

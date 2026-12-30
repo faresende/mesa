@@ -481,6 +481,17 @@ test('answering what holds work up starts one cloud agent per project', async t 
   assert.equal(s.error, 'The agent answered 401: Bad token')
   assert.equal(calls[0].authorization, 'Bearer test-token-123')
   assert.match(calls[0].text, new RegExp(`alpha.*: ${a.id}\\.$`))
+  // Dismissed, it keeps its reason, is not tried again by itself, and only its owner can do it.
+  const put = (who = owner) => who.rpc('dismiss_start', { start: s.id }).then(r => r.error?.message)
+  assert.match(await put(other), /already dismissed/)
+  assert.match(await put(createClient(env.API_URL, env.PUBLISHABLE_KEY, { accessToken: async () => agentToken })), /owner/i)
+  assert.equal((await starts())[0].state, 'failed')
+  assert.equal(await put(), undefined)
+  assert.match(await put(), /already dismissed/)
+  sql('select private.daily()')
+  assert.deepEqual((await starts()).map(x => [x.state, x.error]), [['finished', 'The agent answered 401: Bad token']])
+  sql(`update public.starts set state = 'failed' where id = ${s.id}`)
+
   answer = [200, { claude_code_session_url: 'https://example.com/session' }]
   sql('select private.daily()')
   assert.equal((await starts())[0].state, 'waiting')

@@ -10,7 +10,7 @@ When you answer an item that says what it holds up, Mesa can start an agent to c
 - Without a cloud agent, the work waits until the computer is back.
 - While a computer works on a project, nothing else starts there.
 - Mesa cannot wake a chat you have open, so the chat that asked is not the one that carries on. It is told so when it logs the item. When it reads the project, Mesa says which agent has the work, so that it does not do it too.
-- The item shows who picked it up, or that it failed. Failures also show at the top of the page, with the reason and a Try again button.
+- The item shows who picked it up, or that it failed. Failures also show at the top of the page, with the reason and two buttons: Try again, and Dismiss for one that is sorted out or would only fail again. The item keeps the reason.
 - A failure is tried again once a day, at 06:17 UTC, for three days.
 - An assistant closing its own item never starts anything. Neither does an item that holds nothing up.
 - "Picked up" and "run ended" say that an agent ran, not that the work is right. What it did shows up as changes to the project's items.
