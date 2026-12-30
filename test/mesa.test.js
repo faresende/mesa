@@ -175,6 +175,20 @@ test('unsafe links are refused', async () => {
   await log({ links: [{ label: 'x', url: 'https://172.example.com/page' }] })
 })
 
+test('commands come in a fence and go to their folder', async () => {
+  const fence = code => `To try it:\n\`\`\`sh\n${code}\n\`\`\`\nThen look.`
+  for (const detail of ['To try it:\ngit fetch origin && git switch next\nThen look.', 'Go back with: git switch main', '1. npm test', 'node tools/water.mjs now', `${fence('cd ~/code/garden && npm test')}\nnpm run dev\n${fence('ls')}`])
+    await assert.rejects(log({ detail }), /its own ``` fence/, detail)
+  for (const code of ['git switch main', 'git fetch && cd ~/code/garden', 'cd garden && npm test', './water.sh', 'node tools/water.mjs', 'echo a\ngit pull'])
+    await assert.rejects(log({ detail: fence(code) }), /folder it runs in/, code)
+  await assert.rejects(log({ steps: ['```git pull```'] }), /folder it runs in/)
+  const item = await log()
+  await assert.rejects(call('update_item', { id: item.id, detail: 'npm test' }), /its own ``` fence/)
+  for (const detail of [fence('cd ~/code/garden && git switch main'), fence('cd "$HOME/my garden"\ngit pull'), fence('git -C ~/code/garden pull'), fence('git clone https://example.com/garden'), fence('npm install -g water'), fence('curl -s https://example.com/a/b'), fence('~/code/garden/water.sh'), fence('ls ~/code/garden'),
+    '```json\n{"run": "git pull"}\n```', 'Use `git switch main` there.', 'Tools: git and docker.', 'Needs: node 22 or later.', 'The git history stays.', 'What changes: the garden.'])
+    await log({ detail })
+})
+
 test('a screenshot uploads once and only the owner can see it', async () => {
   const item = await log()
   const unseen = (await rpc('tools/call', { name: 'update_item', arguments: { id: item.id, detail: 'New' } })).body.result.content
