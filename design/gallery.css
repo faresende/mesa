@@ -9,3 +9,5 @@
 [data-duo-layout=spread] .gallery-project{left:calc(var(--duo-fold) + 12px)}
 @media(max-width:599px){.gallery-index{margin-top:24px}.gallery-index ol{columns:1}.gallery-project{padding:0 16px;margin:0}}
 [data-gallery=detail]:not([data-duo-layout]) .gallery-project{height:100dvh;overflow:auto;margin-block:0;padding-block:24px}
+.run-gallery-nav{display:flex;flex-wrap:wrap;gap:4px 16px;padding:16px 0;border-top:1px solid var(--line);font-size:14px}
+.run-gallery-nav a{display:inline-flex;align-items:center;min-height:44px;min-width:44px}

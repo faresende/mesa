@@ -246,3 +246,23 @@ details[data-fold-target=false]>summary .fold-vertical{transform:scaleY(1)}
 @media(hover:hover) and (pointer:fine){#item-form .text-link:hover,.preview-tile:hover{color:var(--ink)}#item-form .choice:hover{color:var(--project-text)}.proof-full:hover{color:var(--ink)}#item-form :is(.step-check,.code button,.address-copy):hover{background:var(--project-field)}}
 /* Four figures in one row on phones: the two-by-two rules of the home summary don't apply. */
 @media(max-width:599px){.detail-project-figures .summary-choice:nth-child(3){padding-left:8px}.detail-project-figures .summary-choice:is(:nth-child(3),:nth-child(4)){box-shadow:inset 1px 0 var(--line)}.detail-project-figures .summary-choice{padding-inline:8px 4px}.detail-project-figures .summary-choice:first-child{padding-left:0}}
+
+/* Owner-run commands. Output stays inside the item and is never a live region. */
+.command-block,.run-panel{min-width:0;max-width:100%}
+#item-form .command-block>.code{display:grid;grid-template-columns:minmax(0,1fr) 52px 44px}
+#item-form .command-block>.code code{min-width:0;overflow-wrap:anywhere;word-break:break-word}
+#item-form .command-block>.code button{min-width:44px;min-height:44px;width:100%}
+.run-panel{padding:12px 0 16px;border-bottom:1px solid var(--line);font-size:var(--d-note);line-height:1.5;overflow-wrap:anywhere}
+.run-panel:focus{outline:2px solid var(--project-text);outline-offset:3px}
+.run-panel p{margin:0 0 8px}
+.run-status{font-weight:550;color:var(--ink)}
+.run-panel .run-note,.run-refusal,.run-panel .run-clock{color:var(--muted);font-size:var(--d-note)}
+.run-picker,.run-reply label{display:grid;gap:4px;min-width:0;margin-bottom:8px}
+.run-panel :is(select,input){box-sizing:border-box;display:block;width:100%;min-width:0;min-height:44px;border:1px solid var(--line);border-radius:0;padding:8px;background:var(--bg);color:var(--ink);font:inherit;font-size:16px}
+.run-panel :is(button,a){min-height:44px;min-width:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.run-panel .run-main{width:100%;margin-bottom:8px}
+.run-panel button:disabled{opacity:.55;cursor:default}
+.run-panel .run-output{box-sizing:border-box;max-width:100%;max-height:240px;max-height:min(32dvh,240px);overflow:auto;overscroll-behavior:contain;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;padding:12px;background:var(--surface);color:var(--ink);font-family:var(--mono);font-size:12px;line-height:1.6;border:1px solid var(--line);margin:8px 0}
+.run-finished{display:flex;flex-wrap:wrap;gap:4px 16px}
+.run-panel [hidden]{display:none!important}
+@media(max-width:380px){#item-form .command-block>.code{grid-template-columns:minmax(0,1fr) 52px 44px}#item-form .command-block>.code code{grid-column:1/-1}.command-block>.code [data-copy]{grid-column:2}.run-panel{padding-block:8px}}

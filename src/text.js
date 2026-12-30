@@ -1,5 +1,6 @@
 // A small reader for agent text. Source slices reconstruct the input exactly.
 // Fence languages are syntax; URL labels abbreviate only their visible label.
+import { refusedCommand, shellLanguage } from './run.js'
 export const esc = value => String(value ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
 export function webURL(value) {
   try { const u = new URL(value); return /^https?:$/.test(u.protocol) ? u.href : null } catch { return null }
@@ -33,7 +34,8 @@ export function parseText(value, { lead = true } = {}) {
       while (n < lines.length && !fence(lines[n])) n++
       const closed = n < lines.length, after = closed ? lines[n].replace(/^\s*```/, '') : '', code = lines.slice(start + 1, n).join('')
       if (closed) n++
-      blocks.push({ type: 'command', language: line.trim().slice(3), text: code, after, source: lines.slice(start, n).join('') }); continue
+      const info = line.trim().slice(3), named = info.match(/^(.*?)\s*\bon (.+)$/)
+      blocks.push({ type: 'command', language: named ? named[1].trim() : info, ...(named ? { computer: named[2].trim() } : {}), text: code, after, source: lines.slice(start, n).join('') }); continue
     }
     if (heading(line) || shortHeading(n)) { n++; blocks.push({ type: 'heading', text: line.replace(/^\s*#{1,6}\s+/, '').trimEnd(), source: line }); continue }
     if (listLine(line)) {
@@ -63,8 +65,10 @@ export function parseText(value, { lead = true } = {}) {
   }
   return blocks
 }
-export function command(text) {
-  return `<span class="code"><code>${esc(text)}</code><button type="button" data-copy aria-label="Copy command">Copy</button></span>`
+export function command(text, { run = false, language, computer = '' } = {}) {
+  const offered = run && shellLanguage(language), refusal = offered && refusedCommand(text)
+  const copy = `<span class="code"><code>${esc(text)}</code><button type="button" data-copy aria-label="Copy command">Copy</button>${offered && !refusal ? `<button type="button" data-run data-computer="${esc(computer)}" aria-expanded="false">Run</button>` : ''}</span>`
+  return offered ? `<div class="command-block">${copy}${refusal ? `<p class="run-refusal">${esc(refusal)}</p>` : ''}</div>` : copy
 }
 const elide = (text, max) => text.length > max ? text.slice(0, max - 1) + '…' : text
 export function shortAddress(value) {
@@ -101,10 +105,10 @@ export function foldableEntries(blocks) {
   if (entries.length < 3) return new Set()
   return new Set(entries.filter(e => { const parts = runIn(e.text); return parts && parts.body.length >= 140 && !/[`?]/.test(e.text) && !consequence(e.text) }))
 }
-export function renderBlocks(blocks, { folds = new Set(), flow = false } = {}) {
+export function renderBlocks(blocks, { folds = new Set(), flow = false, run = false } = {}) {
   return blocks.map(b => {
     if (b.type === 'space') return ''
-    if (b.type === 'command') return command(b.text) + (b.after?.trim() ? `<p class="text-paragraph">${inline(b.after)}</p>` : '')
+    if (b.type === 'command') return command(b.text, { run, language: b.language, computer: b.computer }) + (b.after?.trim() ? `<p class="text-paragraph">${inline(b.after)}</p>` : '')
     if (b.type === 'heading') return flow ? `<p class="text-paragraph"><strong class="run-in">${inline(b.text)}</strong></p>` : `<h3 class="text-heading">${inline(cleanHeading(b.text))}</h3>`
     if (b.type === 'list') return `<${b.ordered ? 'ol' : 'ul'} class="text-entries">${b.entries.map(e => {
       const parts = runIn(e.text), fold = folds.has(e)
